@@ -24,16 +24,42 @@ permalink: /micrograd-backprop/
 
 先看平方这一步。误差是 −4，平方函数在这里的斜率是 2 × (−4) = **−8**。它的意思是：如果预测增加 0.001，损失大约会减少 0.008。想验证它，把 −3.999 平方，得到 15.992001，确实比 16 少了约 0.008。
 
-接下来从预测处分成两条路。想象只拨动一个参数，另一个保持原值：
+## 一次 backward，为什么能算出两个参数的梯度？
 
-<div markdown="0" class="bp-flow">
-<b>损失对预测：−8</b> → <b>走向 w：预测随 w 以 2 倍变化</b> → <b>w.grad = −16</b>
+**一次指从损失出发，按依赖顺序反向走完一遍计算图。** 前向时先有预测，后有损失。反向时要先知道预测对损失的影响，才能算出权重和偏置各自对损失的影响。
+
+把预测拆成两步，先算乘积 m = w × 2，再算预测 p = m + b。下图从上往下读，每个节点里的 grad 都表示损失对这个节点的导数。
+
+<style>
+.bp-tree{background:#f3f7fa;color:#183751;text-align:center;padding:18px 8px;border-radius:12px;font:16px/1.55 system-ui,sans-serif;margin:22px auto;max-width:570px}
+.bp-tree strong{display:block;background:#173b59;color:white;padding:9px 3px;border-radius:8px;width:78%;margin:auto}
+.bp-tree small{display:block;font-size:14px;padding:5px 0}
+.bp-tree .fork{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:relative;padding-top:17px}
+.bp-tree .fork:before{content:"";position:absolute;left:25%;right:25%;top:16px;border-top:2px solid #53728a}
+.bp-tree .fork:after{content:"";position:absolute;left:50%;top:0;height:16px;border-left:2px solid #53728a}
+.bp-tree .fork strong{background:#cceee5;color:#104e43;width:100%}
+.bp-tree .fork b{display:block;background:#dbe8f4;padding:8px 0;border-radius:8px}
+</style>
+
+<div markdown="0" class="bp-tree" role="img" aria-label="从损失梯度一开始，经过平方和减法得到预测梯度负八。加法传给乘积和偏置各负八，乘积再乘输入二得到权重梯度负十六。">
+<strong>① 损失 L = e²<br>L.grad = 1</strong>
+<small>↓ 平方求导，乘以 2e = −8</small>
+<strong>② 误差 e = p − 6<br>e.grad = −8</strong>
+<small>↓ 减去常数，乘以 1</small>
+<strong>③ 预测 p = m + b<br>p.grad = −8</strong>
+<div class="fork">
+<div><small>↓ 加法 × 1</small><b>④ 乘积 m = w × 2<br>m.grad = −8</b><small>↓ 乘以输入 2</small><strong>⑤ 权重 w<br>w.grad = −16</strong></div>
+<div><small>↓ 加法 × 1</small><strong>④ 偏置 b<br>b.grad = −8</strong></div>
 </div>
-<div markdown="0" class="bp-flow">
-<b>损失对预测：−8</b> → <b>走向 b：预测随 b 等量变化</b> → <b>b.grad = −8</b>
 </div>
 
-这就是**链式法则**：沿一条路径，把每一步的斜率相乘。如果同一个参数通过几条路径影响损失，还要把各条路径的贡献相加。例如 y = w × w，当 w = 3，左右两个位置各贡献 3，合起来梯度是 6。micrograd 的反传规则因此用 `+=` 累加贡献。[micrograd 引擎源码](https://github.com/karpathy/micrograd/blob/master/micrograd/engine.py)
+**看图里的两个 ④。** 加法的两个输入各增加 0.001，单独看都会让预测增加 0.001。所以加法把同一个 −8 完整传给两边。右边已经到达偏置，左边还要经过乘法，得到 −8 × 2 = −16。两条路共用了前面三步的结果。
+
+### 如果两条路又遇到同一个参数呢？
+
+假设 t = 2w，最后算 L = t² + t。取 w = 1，得到 t = 2。此时 t 在平方项里贡献了 2t = 4，在直接相加的那一项里又贡献了 1。要等两份贡献都到齐，才能用 t.grad = 4 + 1 = 5 继续往回算，得到 **w.grad = 5 × 2 = 10**。如果只收到第一份就往回传，会误算成 8。
+
+这就是 micrograd 里两段代码配合的原因。每个运算用 `+=` 累加贡献，`backward()` 按**逆拓扑顺序**处理节点，也就是先处理用到 t 的所有运算，再让 t 把合计的梯度传给自己的输入。互不依赖的分支可以交换先后。[查看反向遍历源码](https://github.com/karpathy/micrograd/blob/master/micrograd/engine.py#L49-L65)
 
 ## 真正改参数的是哪一行？
 
@@ -81,7 +107,8 @@ for step in range(2):
     loss = (prediction - 6) ** 2
     for p in parameters:
         p.grad = 0.0              # 清掉上一轮留在参数里的梯度
-    loss.backward()               # 算出这一轮各个参数的梯度
+    loss.backward()               # 按依赖顺序反传一次
+    print(w.grad, b.grad)         # 第一轮输出 -16.0 和 -8.0
     for p in parameters:
         p.data -= 0.05 * p.grad   # 在这里改参数，下一轮用新值预测
 ```
