@@ -16,7 +16,9 @@ permalink: /micrograd-backprop/
 <style>
 .bp-flow{display:flex;align-items:center;flex-wrap:wrap;gap:.5em;margin:1em 0}.bp-flow b,.bp-box{padding:.7em .9em;border-radius:8px;background:#e8f2fb;color:#19354a}.bp-flow b:last-child{background:#fff0d9;color:#654019}.bp-box{margin:1em 0}.bp-box output{display:block;font-weight:bold;margin-top:.6em}.bp-box input{width:100%}
 </style>
-<div class="bp-flow" aria-label="前向计算图"><b>输入 2</b> → <b>预测 1 × 2 + 0 = 2</b> → <b>误差 2 − 6 = −4</b> → <b>损失 (−4)² = 16</b></div>
+<div markdown="0" class="bp-flow" aria-label="前向计算图">
+<b>输入 2</b> → <b>预测 1 × 2 + 0 = 2</b> → <b>误差 2 − 6 = −4</b> → <b>损失 (−4)² = 16</b>
+</div>
 
 ## 倒着读：同一个误差，为什么产生两个梯度？
 
@@ -24,8 +26,12 @@ permalink: /micrograd-backprop/
 
 接下来从预测处分成两条路。想象只拨动一个参数，另一个保持原值：
 
-<div class="bp-flow"><b>损失对预测：−8</b> → <b>走向 w：预测随 w 以 2 倍变化</b> → <b>w.grad = −16</b></div>
-<div class="bp-flow"><b>损失对预测：−8</b> → <b>走向 b：预测随 b 等量变化</b> → <b>b.grad = −8</b></div>
+<div markdown="0" class="bp-flow">
+<b>损失对预测：−8</b> → <b>走向 w：预测随 w 以 2 倍变化</b> → <b>w.grad = −16</b>
+</div>
+<div markdown="0" class="bp-flow">
+<b>损失对预测：−8</b> → <b>走向 b：预测随 b 等量变化</b> → <b>b.grad = −8</b>
+</div>
 
 这就是**链式法则**：沿一条路径，把每一步的斜率相乘。如果同一个参数通过几条路径影响损失，还要把各条路径的贡献相加。例如 y = w × w，当 w = 3，左右两个位置各贡献 3，合起来梯度是 6。micrograd 的反传规则因此用 `+=` 累加贡献。[micrograd 引擎源码](https://github.com/karpathy/micrograd/blob/master/micrograd/engine.py)
 
@@ -46,7 +52,9 @@ permalink: /micrograd-backprop/
 
 下面每次都从相同的初值出发，只更新一次。先试 0.10，再试 0.25：观察预测什么时候刚好落在 6，什么时候越过目标，反而比原来猜得更远。
 
-<div class="bp-box"><label for="bp-rate">学习率</label><input id="bp-rate" type="range" min="0" max="0.25" step="0.01" value="0.05"><output id="bp-result" for="bp-rate">0.05 → w = 1.80，b = 0.40，预测 = 4.00，损失 = 4.00</output></div>
+<div markdown="0" class="bp-box">
+<label for="bp-rate">学习率</label><input id="bp-rate" type="range" min="0" max="0.25" step="0.01" value="0.05"><output id="bp-result" for="bp-rate">0.05 → w = 1.80，b = 0.40，预测 = 4.00，损失 = 4.00</output>
+</div>
 <script>
 (function () {
   const rate = document.getElementById('bp-rate');
@@ -88,4 +96,7 @@ for step in range(2):
 
 **复习题**　把训练代码中最后一行更新语句删掉，再训练同一个样本两轮，会看到什么？
 
-<details><summary>点开核对</summary><p>两轮的预测都是 2，损失都是 16，w 的梯度都是 −16。反向传播每轮都正确算出了方向，但权重始终停在 1。训练需要把梯度真正用到参数上，下一轮预测才会变化。</p></details>
+<details markdown="0">
+<summary>点开核对</summary>
+<p>两轮的预测都是 2，损失都是 16，w 的梯度都是 −16。反向传播每轮都正确算出了方向，但权重始终停在 1。训练需要把梯度真正用到参数上，下一轮预测才会变化。</p>
+</details>
