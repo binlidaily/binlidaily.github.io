@@ -8,7 +8,7 @@ author: 思成言
 permalink: /micrograd-backprop/
 ---
 <style>
-.content-shell--post:has(#micrograd) {width:min(1280px, calc(100% - 24px))}
+.content-shell--post:has(#micrograd) {width:min(1600px, calc(100% - 24px))}
 #micrograd {
 
     & {
@@ -64,8 +64,8 @@ permalink: /micrograd-backprop/
     /* Layout */
     .layout {
       display: grid;
-      grid-template-columns: 260px minmax(0, 1fr);
-      max-width: 1320px;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
       margin: 0 auto;
       gap: 28px;
       padding: 24px 24px 80px;
@@ -609,7 +609,15 @@ permalink: /micrograd-backprop/
     }
 
   & {background:transparent;overflow-wrap:anywhere}
-  .layout {padding:0 0 32px;align-items:start}
+  .layout {padding:0 0 32px;align-items:start;column-gap:24px}
+  @media(min-width:1081px){
+    .sidebar {width:100%;max-width:260px;justify-self:start;padding:16px 10px}
+    .main {grid-column:2}
+  }
+  @media(max-width:1360px){
+    .sim-grid {grid-template-columns:minmax(0,1fr)}
+    .grid-4 {grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
   .sidebar {top:86px;background:white;max-height:calc(100vh - 100px);overflow:auto}
   .main,.layout,.sim-grid > *, .main > * {min-width:0}
   .main > p {color:var(--ink);font-size:17px}
