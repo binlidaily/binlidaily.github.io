@@ -19,6 +19,8 @@ permalink: /llm-course/
   --purple-bg: #f5f3ff;
   --teal: #0d9488;
   --teal-bg: #f0fdfa;
+  --orange: #ea580c;
+  --orange-bg: #fff7ed;
   --green: #059669;
   --green-bg: #ecfdf5;
   max-width: 960px;
@@ -168,6 +170,7 @@ a.llm-card:hover {
 }
 .llm-card.is-purple .llm-no { color: var(--purple); }
 .llm-card.is-teal .llm-no { color: var(--teal); }
+.llm-card.is-orange .llm-no { color: var(--orange); }
 .llm-card.is-planned .llm-no { color: var(--light); }
 .llm-tag {
   padding: 3px 9px;
@@ -234,7 +237,7 @@ a.llm-card:hover {
 
   <div class="llm-stats">
     <div class="llm-stat"><strong>8</strong><span>节主线课程</span></div>
-    <div class="llm-stat"><strong>3 / 8</strong><span>课已发布（含交互与视频）</span></div>
+    <div class="llm-stat"><strong>4 / 8</strong><span>课已发布（含交互与视频）</span></div>
     <div class="llm-stat"><strong>100%</strong><span>真实代码与交互实验</span></div>
   </div>
 
@@ -274,14 +277,14 @@ a.llm-card:hover {
         <span class="llm-status">已发布 · 含分布诊断实验与语音总结视频</span>
       </a>
 
-      <div class="llm-card is-planned">
+      <a class="llm-card is-published is-orange" href="/llm-04-backprop-ninja/">
         <div>
-          <div class="llm-card-top"><span class="llm-no">LESSON 04</span><span class="llm-tag">makemore · MLP</span></div>
-          <h4>给字符加上“语义空间”：Embedding 与多层感知机语言模型</h4>
-          <p>把离散字符映射进连续向量空间，跑出 2D 嵌入可视化，亲眼看到元音与辅音自动聚团。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 04</span><span class="llm-tag">Backprop Ninja</span></div>
+          <h4>Becoming a Backprop Ninja：抛弃 loss.backward() 手推全网络反传</h4>
+          <p>掌握张量反传 5 大铁律与 MatMul 凑形状神技，看懂 Cross-Entropy 拔河化简与 BatchNorm 样本耦合。</p>
         </div>
-        <span class="llm-status">规划中 · 待更新</span>
-      </div>
+        <span class="llm-status">已发布 · 含 14 步互动回放与语音总结视频</span>
+      </a>
     </div>
   </section>
 
