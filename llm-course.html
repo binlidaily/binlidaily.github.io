@@ -174,6 +174,7 @@ a.llm-card:hover {
 .llm-card.is-teal .llm-no { color: var(--teal); }
 .llm-card.is-orange .llm-no { color: var(--orange); }
 .llm-card.is-indigo .llm-no { color: var(--indigo); }
+.llm-card.is-emerald .llm-no { color: var(--green); }
 .llm-card.is-planned .llm-no { color: var(--light); }
 .llm-tag {
   padding: 3px 9px;
@@ -240,7 +241,7 @@ a.llm-card:hover {
 
   <div class="llm-stats">
     <div class="llm-stat"><strong>8</strong><span>节主线课程</span></div>
-    <div class="llm-stat"><strong>5 / 8</strong><span>课已发布（含交互与视频）</span></div>
+    <div class="llm-stat"><strong>6 / 8</strong><span>课已发布（含交互与视频）</span></div>
     <div class="llm-stat"><strong>100%</strong><span>真实代码与交互实验</span></div>
   </div>
 
@@ -309,14 +310,14 @@ a.llm-card:hover {
         <span class="llm-status">已发布 · 含感受野交互树与语音总结视频</span>
       </a>
 
-      <div class="llm-card is-planned">
+      <a class="llm-card is-published is-emerald" href="/llm-06-gpt/">
         <div>
           <div class="llm-card-top"><span class="llm-no">LESSON 06</span><span class="llm-tag">nanoGPT</span></div>
-          <h4>亲手造一个 GPT：Self-Attention 与 Transformer Block</h4>
-          <p>从“加权平均历史信息”出发，一步步推导出 QKV、多头注意力、残差连接与 LayerNorm。</p>
+          <h4>Let's build GPT：从零手写 Transformer 训出迷你莎士比亚</h4>
+          <p>从“求历史平均”推导出 Q/K/V 自注意力，亲手体验因果掩码（-∞）与除以 √d_k，拼出完整 GPT。</p>
         </div>
-        <span class="llm-status">规划中 · 待更新</span>
-      </div>
+        <span class="llm-status">已发布 · 含因果掩码实验室与语音总结视频</span>
+      </a>
 
       <div class="llm-card is-planned">
         <div>

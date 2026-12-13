@@ -1,0 +1,980 @@
+---
+layout: post
+title: "Let's build GPT：从零手写 Transformer，亲手训出“迷你莎士比亚”！"
+subtitle: "Neural Networks: Zero to Hero 第 6 课 · Self-Attention、因果掩码与 Transformer Block"
+excerpt: "从求历史平均一步步推导出 Q/K/V 自注意力，动手体验因果掩码与除以 √d_k，亲手拼出完整 GPT。"
+tags: [LLM, Karpathy, GPT, Transformer, Self-Attention]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-06-gpt/
+---
+<style>
+.content-shell--post:has(#lesson-06) { width: min(1600px, calc(100% - 24px)); }
+#lesson-06 {
+  border-radius: 16px;
+  overflow: visible;
+  
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --accent: #059669;      /* GPT Emerald theme for Lecture 6 */
+      --accent-bg: #ecfdf5;
+      --accent-border: #a7f3d0;
+
+      --fwd: #2563eb;
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .series-nav {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--accent-bg); color: var(--accent); }
+    .series-nav a.current { background: var(--accent); color: #fff; }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .legend-box {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-left: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #064e3b 0%, #047857 52%, #059669 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(6, 78, 59, 0.2);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #d1fae5;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 27px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #d1fae5;
+      max-width: 760px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.26); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 { font-size: 21px; margin-bottom: 12px; letter-spacing: -0.01em; }
+    .card h3 { font-size: 16.5px; margin: 20px 0 10px; color: var(--text); }
+    .card p { color: var(--text-muted); margin-bottom: 12px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.emerald { background: var(--accent-bg); border-color: var(--accent); color: #065f46; }
+    .callout.info { background: var(--fwd-bg); border-color: var(--fwd); color: #1e3a8a; }
+    .callout.warn { background: var(--warn-bg); border-color: var(--warn); color: #92400e; }
+    .callout.danger { background: var(--bwd-bg); border-color: var(--bwd); color: #881337; }
+    .callout.purple { background: var(--purple-bg); border-color: var(--purple); color: #4c1d95; }
+
+    .tag-fwd { background: var(--fwd-bg); color: var(--fwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--accent-bg); color: var(--accent); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-pur { background: var(--purple-bg); color: var(--purple); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-warn { background: var(--warn-bg); color: var(--warn); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mini-card h4 { font-size: 14.5px; margin-bottom: 6px; }
+    .mini-card p { font-size: 13.5px; margin-bottom: 0; }
+
+    .formula-box {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin: 14px 0;
+      text-align: center;
+      font-size: 16.5px;
+      font-family: "SF Mono", Menlo, monospace;
+      overflow-x: auto;
+    }
+    .formula-box .hl-q { color: #60a5fa; font-weight: 700; }
+    .formula-box .hl-k { color: #fbbf24; font-weight: 700; }
+    .formula-box .hl-v { color: #34d399; font-weight: 700; }
+    .formula-box .hl-m { color: #fb7185; font-weight: 700; }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .cm { color: #64748b; font-style: italic; }
+    .num { color: #fbbf24; }
+    .str { color: #34d399; }
+
+    .interactive-box {
+      border: 1.5px solid var(--accent-border);
+      background: linear-gradient(180deg, #f2fdf8 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--accent);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: var(--surface-soft); }
+    button.active-btn { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.danger-btn { background: var(--bwd); color: #fff; border-color: var(--bwd); }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .slider-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .slider-item label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .svg-wrap svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-soft); font-weight: 700; color: var(--text); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+
+    /* Attention Heatmap */
+    .att-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 12.5px;
+    }
+    .att-table th, .att-table td {
+      text-align: center;
+      padding: 9px 4px;
+      border: 1px solid var(--border);
+    }
+    .att-table tr.selected-row {
+      outline: 2.5px solid var(--accent);
+      outline-offset: -1px;
+    }
+
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+    summary { font-weight: 600; cursor: pointer; color: var(--text); }
+    details p { margin-top: 10px; margin-bottom: 0; font-size: 14px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
+  }
+}
+</style>
+<div id="lesson-06">
+
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="series-nav">
+      <a href="/llm-course/" title="返回 LLM 课程目录">目录</a>
+      <a href="/llm-01-micrograd/" class="">1</a>
+      <a href="/llm-02-makemore-bigram/" class="">2</a>
+      <a href="/llm-03-makemore-batchnorm/" class="">3</a>
+      <a href="/llm-04-backprop-ninja/" class="">4</a>
+      <a href="/llm-05-wavenet/" class="">5</a>
+      <a href="/llm-06-gpt/" class="current">6</a>
+    </div>
+    <div class="sidebar-title">本课复习目录</div>
+    <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
+      <li><a href="#overview"><span class="toc-num">0</span>全貌：从 Bigram 到 GPT</a></li>
+      <li><a href="#data-pos"><span class="toc-num">1</span>数据切片与位置编码</a></li>
+      <li><a href="#self-att"><span class="toc-num">2</span>核心灵魂：自注意力 4 步推演</a></li>
+      <li><a href="#att-lab"><span class="toc-num">3</span>互动实验：因果掩码与 √d_k 缩放</a></li>
+      <li><a href="#block"><span class="toc-num">4</span>组装完整 Transformer Block</a></li>
+      <li><a href="#gpt-vs-chatgpt"><span class="toc-num">5</span>GPT vs 原始论文 &amp; ChatGPT</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">6</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+
+    <div class="legend-box">
+      <div class="sidebar-title" style="padding:0; margin-bottom:2px;">Q / K / V 配色图例</div>
+      <div class="legend-item"><span class="dot" style="background:var(--fwd)"></span><span><b>Query (Q)</b>：我在找什么？</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--warn)"></span><span><b>Key (K)</b>：我有什么标签？</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--accent)"></span><span><b>Value (V)</b>：我能传什么干货？</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--bwd)"></span><span><b>Mask (-∞)</b>：禁止偷看未来！</span></div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · Lecture 6 (重磅核心课！)</div>
+      <h1>Let's build GPT：从零手写 Transformer，亲手训出“迷你莎士比亚”！</h1>
+      <p>
+        前 5 课的所有铺垫都在这一课迎来高潮！Karpathy 只用 ~200 行 PyTorch，从最简单的 Bigram 基线出发，一步步搭出
+        <b>因果自注意力（Q, K, V）、多头注意力、前馈网络、残差连接、LayerNorm 和 Dropout</b>——最终构成和 ChatGPT 同源的 <b>Decoder-only Transformer（GPT）</b>！
+      </p>
+      <div class="hero-links">
+        <a href="https://www.youtube.com/watch?v=kCc8FmEb1nY" target="_blank">YouTube 原视频 (2h) ↗</a>
+        <a href="https://github.com/karpathy/ng-video-lecture" target="_blank">GitHub: nanoGPT 教学代码 ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;">约 66 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：位置编码、自注意力 Q/K/V 演化、因果掩码（-∞）与除以 √d_k 救命细节，以及 Transformer Block 四大护法。</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson06-gpt/gpt-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson06-gpt/gpt-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
+
+    <!-- Section 0: Overview -->
+    <section id="overview" class="card">
+      <span class="section-tag">总览</span>
+      <h2>0. 一张图看懂 GPT 是怎么“进化”出来的（Tiny Shakespeare 实战）</h2>
+      <p>
+        本课数据集换成 110 万字符的 <b>《莎士比亚全集》节选（Tiny Shakespeare，词表大小 65）</b>。Karpathy 用渐进式搭积木的方法，每加一个 Transformer 核心组件，验证集 Loss 就断崖式下降：
+      </p>
+
+      <div class="svg-wrap" style="margin:12px 0;">
+        <svg viewBox="0 0 880 128" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+            </marker>
+          </defs>
+          <rect x="8" y="20" width="142" height="86" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.6"/>
+          <text x="79" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">① Bigram 基线</text>
+          <text x="79" y="68" text-anchor="middle" font-size="11.5" fill="#475569">只看前 1 个字符</text>
+          <text x="79" y="90" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="#64748b">Loss ≈ 2.48</text>
+
+          <line x1="150" y1="63" x2="176" y2="63" stroke="#059669" stroke-width="2" marker-end="url(#arr-g)"/>
+
+          <rect x="180" y="20" width="150" height="86" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+          <text x="255" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d4ed8">② 单头自注意力</text>
+          <text x="255" y="68" text-anchor="middle" font-size="11.5" fill="#334155">token 之间开始交流</text>
+          <text x="255" y="90" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="#2563eb">Loss ≈ 2.40</text>
+
+          <line x1="330" y1="63" x2="356" y2="63" stroke="#059669" stroke-width="2" marker-end="url(#arr-g)"/>
+
+          <rect x="360" y="20" width="155" height="86" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8"/>
+          <text x="437" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6d28d9">③ 多头 + FFN</text>
+          <text x="437" y="68" text-anchor="middle" font-size="11.5" fill="#334155">多频道交流 + 独立思考</text>
+          <text x="437" y="90" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="#7c3aed">Loss ≈ 2.24</text>
+
+          <line x1="515" y1="63" x2="541" y2="63" stroke="#059669" stroke-width="2" marker-end="url(#arr-g)"/>
+
+          <rect x="545" y="20" width="155" height="86" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.8"/>
+          <text x="622" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b45309">④ 残差 + LayerNorm</text>
+          <text x="622" y="68" text-anchor="middle" font-size="11.5" fill="#334155">叠深网络不梯度消失</text>
+          <text x="622" y="90" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="#d97706">Loss ≈ 2.08</text>
+
+          <line x1="700" y1="63" x2="726" y2="63" stroke="#059669" stroke-width="2" marker-end="url(#arr-g)"/>
+
+          <rect x="730" y="20" width="142" height="86" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2.2"/>
+          <text x="801" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#047857">⑤ 扩大规模 (GPT)</text>
+          <text x="801" y="68" text-anchor="middle" font-size="11.5" fill="#065f46">6层6头 · 10M 参数</text>
+          <text x="801" y="90" text-anchor="middle" font-size="12.5" font-family="monospace" font-weight="800" fill="#059669">Loss ≈ 1.48 🎉</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Section 1: Data Chunking & Positional Embeddings -->
+    <section id="data-pos" class="card">
+      <span class="section-tag">第一步：输入表示</span>
+      <h2>1. 为什么切一段长度 <code class="mono">T</code> 的文本，其实藏着 <code class="mono">T</code> 个样本？+ 位置编码</h2>
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--fwd);">
+          <h4>📦 1 块数据 = T 个不同长度的训练样本</h4>
+          <p>假设 <code class="mono">block_size = 8</code>，切出一段序列 <code class="mono">x = [18, 47, 56, 57, ...]</code>，目标 <code class="mono">y</code> 只是把 <code class="mono">x</code> 整体右移 1 位。这样一次前向传播，模型就<b>同时学会了从长度为 1、2、3... 一直到 8 的上下文去预测下一个字</b>！推理时从 1 个字开始生成就能无缝衔接。</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--accent);">
+          <h4>📍 为什么必须加“位置编码（Positional Embedding）”？</h4>
+          <p>自注意力本质上是个<b>集合运算</b>（好比把一群人丢进房间聊天，默认不知道谁站第 1 个、谁站第 5 个）。所以必须再建一张位置表：<br/>
+          <code class="mono">x = tok_emb + pos_emb</code><br/>
+          让每个 token 同时携带<b>“我是谁（内容）”</b>和<b>“我在哪（位置）”</b>！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: The Mathematical Trick in Self-Attention -->
+    <section id="self-att" class="card" style="border:2px solid var(--accent-border);">
+      <span class="section-tag">第二步：核心灵魂</span>
+      <h2>2. 自注意力机制（Self-Attention）4 步推演：从“求历史平均”到 Q / K / V！</h2>
+      <p>
+        这是整门课最精彩的 30 分钟！Karpathy 没有一上来就甩公式，而是用 <b>4 个版本</b> 带我们从“最笨的循环”一路演进到真正的自注意力：
+      </p>
+
+      <div class="grid-4" style="margin:14px 0;">
+        <div class="mini-card">
+          <h4>V1：双层 for 循环</h4>
+          <p>对第 <code class="mono">t</code> 个 token，手动求前 <code class="mono">0..t</code> 个向量的平均值。直观但<b>极慢</b>！</p>
+        </div>
+        <div class="mini-card">
+          <h4>V2：下三角矩阵乘法</h4>
+          <p>构造行归一化的下三角矩阵 <code class="mono">tril</code>，一行 <code class="mono">wei @ x</code> 瞬间算出所有历史平均！</p>
+        </div>
+        <div class="mini-card" style="background:var(--bwd-bg); border-color:var(--bwd-border);">
+          <h4 style="color:#881337;">V3：-∞ 掩码 + Softmax</h4>
+          <p style="color:#881337;">把上三角（未来位置）填成 <code class="mono">-inf</code>，过 Softmax 后 <code class="mono">e^(-∞)=0</code>，<b>绝不偷看未来</b>！</p>
+        </div>
+        <div class="mini-card" style="background:var(--accent-bg); border-color:var(--accent-border);">
+          <h4 style="color:#065f46;">V4：数据驱动 Q, K, V！</h4>
+          <p style="color:#065f46;">不再平均分配权重，而是让每个 token 根据内容<b>动态决定该关注历史上谁</b>！</p>
+        </div>
+      </div>
+
+      <h3>🔑 一句话秒懂 Query、Key、Value（信息检索比喻）</h3>
+      <div class="grid-3" style="margin:12px 0;">
+        <div class="mini-card" style="background:var(--fwd-bg); border-color:var(--fwd-border);">
+          <h4 style="color:var(--fwd);">🔍 Query (Q)：我在找什么？</h4>
+          <p style="color:#1e3a8a;">比如我是个元音字母，我在找前面有没有辅音字母或动词。</p>
+        </div>
+        <div class="mini-card" style="background:var(--warn-bg); border-color:var(--warn-border);">
+          <h4 style="color:var(--warn);">🏷️ Key (K)：我身上有什么？</h4>
+          <p style="color:#92400e;">每个 token 举着一块自我介绍牌：“我是个辅音，位于第 4 格”。<code class="mono">Q · K</code> 点积越大，说明咱俩越匹配！</p>
+        </div>
+        <div class="mini-card" style="background:var(--accent-bg); border-color:var(--accent-border);">
+          <h4 style="color:var(--accent);">🎁 Value (V)：我传给你的干货</h4>
+          <p style="color:#065f46;">如果咱们匹配上了，我不把原始的 <code class="mono">x</code> 给你，而是把专门提炼好的私房信息 <code class="mono">V</code> 按权重加权传给你！</p>
+        </div>
+      </div>
+
+      <div class="formula-box">
+        Attention(<span class="hl-q">Q</span>, <span class="hl-k">K</span>, <span class="hl-v">V</span>) = Softmax( <span class="hl-m">CausalMask</span>( <span class="hl-q">Q</span> · <span class="hl-k">Kᵀ</span> / √d<sub>k</sub> ) ) · <span class="hl-v">V</span>
+      </div>
+
+<pre><span class="cm"># 单头因果自注意力（Single Head of Self-Attention）完整核心代码：</span>
+k = self.key(x)                                        <span class="cm"># (B, T, head_size)</span>
+q = self.query(x)                                      <span class="cm"># (B, T, head_size)</span>
+wei = q @ k.transpose(-<span class="num">2</span>, -<span class="num">1</span>) * (head_size ** -<span class="num">0.5</span>)    <span class="cm"># (B, T, T) 亲和度打分 + 缩放防 Softmax 尖锐化！</span>
+wei = wei.masked_fill(self.tril[:T, :T] == <span class="num">0</span>, float(<span class="str">'-inf'</span>))  <span class="cm"># 上三角填 -inf，禁止偷看未来</span>
+wei = F.softmax(wei, dim=-<span class="num">1</span>)                           <span class="cm"># 每一行变成和为 1 的注意力权重</span>
+wei = self.dropout(wei)
+v = self.value(x)                                      <span class="cm"># (B, T, head_size)</span>
+out = wei @ v                                          <span class="cm"># (B, T, head_size) 按权重聚合干货！</span></pre>
+    </section>
+
+    <!-- Section 3: Interactive Causal Self-Attention & Scaling Playground -->
+    <section id="att-lab" class="card">
+      <span class="section-tag">互动实验</span>
+      <h2>3. 互动实验室：亲手看因果掩码（-∞）与“除以 √d_k”为什么救了命！</h2>
+      <p>
+        点击下面表格的任意一行（代表当前正在做预测的 token），看它如何只关注<b>自己和过去的词</b>（右上角全部被 <code class="mono">-∞</code> 锁死为 0%）。
+        再试试点击 <b>「❌ 关闭 ÷ √d_k 缩放」</b> 并把维度 <code class="mono">d_k</code> 拉大到 256，亲眼看看 Softmax 怎么瞬间崩坏成极端尖锐的 One-Hot！
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🔬 5×5 因果自注意力权重矩阵 &amp; 方差缩放演示</div>
+          <div class="btn-row">
+            <button id="btn-scale-on" class="active-btn" onclick="setScale(true)">✅ 开启 ÷ √d_k（健康温和）</button>
+            <button id="btn-scale-off" onclick="setScale(false)">❌ 关闭缩放（Softmax 尖锐化！）</button>
+          </div>
+        </div>
+
+        <div class="slider-item" style="margin-bottom:14px;">
+          <label><span>每个头的维度 head_size (d_k)</span><span id="dk-lbl" class="mono" style="color:var(--accent)">64</span></label>
+          <input id="dk-slider" type="range" min="4" max="256" step="4" value="64" />
+        </div>
+
+        <div id="att-matrix-wrap" style="background:#fff; border:1px solid var(--border); border-radius:12px; padding:10px; overflow-x:auto;"></div>
+        <div id="att-explain" style="margin-top:12px; background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px 16px; font-size:13.5px; color:var(--text-muted);"></div>
+      </div>
+    </section>
+
+    <!-- Section 4: Assembling the Complete Transformer Block -->
+    <section id="block" class="card">
+      <span class="section-tag">第三步：组装积木</span>
+      <h2>4. 组装完整 Transformer Block：4 大护法缺一不可！</h2>
+      <p>
+        只有一个自注意力头远远不够。Karpathy 用下面这个经典的 <b>Pre-Norm Transformer Block</b>（重复堆叠 6 层）把模型真正带到了 GPT 级别：
+      </p>
+
+      <div class="grid-2" style="align-items:center; margin:14px 0;">
+        <!-- SVG Diagram of Transformer Block -->
+        <div class="svg-wrap">
+          <svg viewBox="0 0 360 355" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr-blk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+              </marker>
+              <marker id="arr-res" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+              </marker>
+            </defs>
+
+            <!-- Input x -->
+            <rect x="115" y="312" width="130" height="30" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6"/>
+            <text x="180" y="331" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">输入 x (B, T, C)</text>
+
+            <!-- Arrow up -->
+            <line x1="180" y1="312" x2="180" y2="288" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-blk)"/>
+
+            <!-- LayerNorm 1 -->
+            <rect x="105" y="254" width="150" height="30" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+            <text x="180" y="273" text-anchor="middle" font-size="12" font-weight="700" fill="#b45309">LayerNorm 1</text>
+
+            <line x1="180" y1="254" x2="180" y2="232" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-blk)"/>
+
+            <!-- Multi-Head Attention -->
+            <rect x="75" y="192" width="210" height="36" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+            <text x="180" y="214" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d4ed8">Multi-Head Self-Attention</text>
+
+            <line x1="180" y1="192" x2="180" y2="174" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-blk)"/>
+
+            <!-- Add 1 (Residual) -->
+            <circle cx="180" cy="158" r="14" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+            <text x="180" y="163" text-anchor="middle" font-size="16" font-weight="800" fill="#047857">+</text>
+            <!-- Residual bypass 1 -->
+            <path d="M 180 298 L 32 298 L 32 158 L 164 158" fill="none" stroke="#059669" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arr-res)"/>
+            <text x="38" y="232" font-size="11" font-weight="700" fill="#059669" transform="rotate(-90 38 232)">残差高速路</text>
+
+            <line x1="180" y1="144" x2="180" y2="124" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-blk)"/>
+
+            <!-- LayerNorm 2 -->
+            <rect x="105" y="90" width="150" height="30" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+            <text x="180" y="109" text-anchor="middle" font-size="12" font-weight="700" fill="#b45309">LayerNorm 2</text>
+
+            <line x1="180" y1="90" x2="180" y2="69" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-blk)"/>
+
+            <!-- FeedForward -->
+            <rect x="75" y="30" width="210" height="36" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+            <text x="180" y="52" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6d28d9">FeedForward (C→4C→C)</text>
+
+            <!-- Residual bypass 2 -->
+            <circle cx="180" cy="14" r="11" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+            <text x="180" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="#047857">+</text>
+            <path d="M 180 134 L 325 134 L 325 14 L 193 14" fill="none" stroke="#059669" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arr-res)"/>
+            <text x="316" y="88" font-size="11" font-weight="700" fill="#059669" transform="rotate(-90 316 88)">残差高速路</text>
+          </svg>
+        </div>
+
+        <!-- 4 Components Explained -->
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="mini-card" style="background:#fff; border-left:4px solid var(--fwd);">
+            <h4>1. Multi-Head Attention（多头开会交流）</h4>
+            <p>把通道切成多个头并行算自注意力再拼回（如 6 个头，每头 64 维 = 384 维）。就像同时开 6 个聊天频道：有的头找主谓语法、有的头看押韵、有的头看角色名字！</p>
+          </div>
+          <div class="mini-card" style="background:#fff; border-left:4px solid var(--purple);">
+            <h4>2. FeedForward（散会后各自思考）</h4>
+            <p>自注意力是 token 之间<b>互相交流</b>；FFN 是每个 token <b>独立消化刚收集到的信息</b>！按原论文先把维度放大 4 倍（<code class="mono">C → 4C</code>），过 ReLU 再压回 <code class="mono">C</code>。</p>
+          </div>
+          <div class="mini-card" style="background:#fff; border-left:4px solid var(--accent);">
+            <h4>3. Residual Connection（梯度高速公路）</h4>
+            <p><code class="mono">x = x + sa(ln1(x))</code>。回忆第 1 课：<b>加号会把上游梯度原封不动复制传下去！</b>即使叠 100 层，梯度也能顺着主干直通底层，再也不怕梯度消失！</p>
+          </div>
+          <div class="mini-card" style="background:#fff; border-left:4px solid var(--warn);">
+            <h4>4. LayerNorm（Pre-Norm）&amp; Dropout</h4>
+            <p><b>LayerNorm</b> 对每个 token 自己按行归一化（不依赖同 Batch 其他样本，训练和推理 100% 一致！）。<b>Dropout</b> 随机关掉部分神经元防过拟合（相当于隐式集成多个子网络）。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Decoder-only GPT vs Original Transformer & ChatGPT -->
+    <section id="gpt-vs-chatgpt" class="card">
+      <span class="section-tag">视野拉升</span>
+      <h2>5. 我们写的 GPT 和原始 Transformer 论文、ChatGPT 差在哪里？</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>原始 Transformer (2017)</th>
+            <th>本课手写 nanoGPT</th>
+            <th>真正的 ChatGPT</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>架构形态</b></td>
+            <td>Encoder + Decoder（含 Cross-Attention，为了做英法翻译）</td>
+            <td><b>纯 Decoder（Decoder-only）</b>，只做因果自回归预测</td>
+            <td><b>完全一样的纯 Decoder 架构！</b></td>
+          </tr>
+          <tr>
+            <td><b>归一化位置</b></td>
+            <td>Post-Norm（残差之后）</td>
+            <td><b>Pre-Norm</b>（残差之前，深层更稳）</td>
+            <td>Pre-Norm（现代常用 RMSNorm）</td>
+          </tr>
+          <tr>
+            <td><b>分词器 Tokenizer</b></td>
+            <td>子词 Subword</td>
+            <td>字符级（65 个字母符号）</td>
+            <td>BPE 子词级（~5万~10万 token）</td>
+          </tr>
+          <tr>
+            <td><b>训练阶段</b></td>
+            <td>监督翻译训练</td>
+            <td>仅 <b>预训练（Pre-training）</b>：文档续写机（10M 参数）</td>
+            <td>大规模预训练（千亿参数）+ <b>SFT 指令微调 + RLHF 人类对齐</b></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout emerald">
+        <strong>🎉 里程碑时刻：</strong>
+        你已经从零走完了 <b>Micrograd 标量求导 → Bigram → BatchNorm → 手写矩阵反向传播 → WaveNet → 完整 GPT</b>！
+        本课最终的 ~200 行 PyTorch 代码，在核心数学架构上和 GPT-2 / GPT-3 / ChatGPT 的底层骨干<b>完全同源</b>！
+      </div>
+    </section>
+
+    <!-- Section 6: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>6. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习第 6 课时，先试着不看答案回答这 5 个高频面试/复习题：</p>
+
+      <details>
+        <summary>Q1：自注意力公式里，为什么要把 Q @ K.T 除以 √head_size？</summary>
+        <p>如果 <code class="mono">Q</code> 和 <code class="mono">K</code> 是单位方差的随机向量，点积后的方差会放大 <code class="mono">head_size</code> 倍。数值太大送进 Softmax 会严重尖锐化（趋近 One-Hot），导致模型初始化时只死盯某 1 个 token，梯度几乎消失。除以 <code class="mono">√head_size</code> 正好把方差稳回 1.0！</p>
+      </details>
+
+      <details>
+        <summary>Q2：为什么掩码（Mask）要把未来位置填成 -inf 而不是 0？</summary>
+        <p>因为后面紧接着要做 <code class="mono">Softmax</code>（先取 <code class="mono">exp</code>）。如果填 <code class="mono">0</code>，<code class="mono">exp(0) = 1</code>，未来位置依然会分走很大权重！只有填 <code class="mono">-inf</code>，<code class="mono">exp(-inf) = 0</code>，未来位置的注意力权重才会彻底归零。</p>
+      </details>
+
+      <details>
+        <summary>Q3：Self-Attention 和 Cross-Attention 有什么区别？</summary>
+        <p><b>Self-Attention</b> 中 Q、K、V 全部来自同一个输入序列 <code class="mono">x</code>（自己和自己交流）；<b>Cross-Attention</b> 中 Q 来自 Decoder（当前生成内容），而 K 和 V 来自外部 Encoder（比如待翻译的原文）。GPT 只做续写，所以只需要 Self-Attention！</p>
+      </details>
+
+      <details>
+        <summary>Q4：LayerNorm 和 BatchNorm 最本质的区别是什么？</summary>
+        <p>BatchNorm 是<b>跨 Batch 按列</b>归一化（样本间互相耦合，推理还要维护 running mean）；LayerNorm 是<b>单个 token 内部按行</b>归一化（样本完全独立，不受 Batch 大小影响，训练和推理代码完全一致）。</p>
+      </details>
+
+      <details>
+        <summary>Q5：为什么残差连接 x = x + block(x) 能让很深的 Transformer 训得动？</summary>
+        <p>反向传播遇到加法节点时，梯度会<b>原封不动复制分流</b>给两条支路。因此残差主干就像一条直达底层的“梯度高速公路”，无论网络叠多少层，梯度都能顺畅传回浅层，不会在连乘中衰减为 0。</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   Interactive 5x5 Causal Self-Attention & Scaling Lab
+   ========================================================= */
+const tokens = ['To', 'be', 'or', 'not', 'to'];
+// Fixed unit-variance-like raw dot products (as if normalized by sqrt(dk))
+const baseScores = [
+  [ 0.9,  0.2, -0.4,  0.5,  0.1],
+  [ 0.6,  1.1, -0.2,  0.3, -0.5],
+  [-0.3,  0.8,  0.7, -0.1,  0.4],
+  [ 0.5, -0.2,  1.2,  0.8, -0.3],
+  [ 0.7,  0.9, -0.1,  1.1,  0.6]
+];
+
+let useScale = true;
+let selectedRow = 3; // 'not'
+const dkSlider = document.getElementById('dk-slider');
+
+function setScale(flag) {
+  useScale = flag;
+  document.getElementById('btn-scale-on').className = flag ? 'active-btn' : '';
+  document.getElementById('btn-scale-off').className = !flag ? 'danger-btn' : '';
+  renderAttention();
+}
+
+function selectRow(r) {
+  selectedRow = r;
+  renderAttention();
+}
+
+function renderAttention() {
+  const dk = parseInt(dkSlider.value, 10);
+  document.getElementById('dk-lbl').textContent = dk;
+
+  // If scaling is OFF, raw dot product std scales by sqrt(dk)
+  const mult = useScale ? 1.0 : Math.sqrt(dk) / 2.2;
+
+  let html = '<table class="att-table"><thead><tr><th>Query \\ Key</th>';
+  tokens.forEach((t, j) => html += `<th>"${t}" (t=${j})</th>`);
+  html += '</tr></thead><tbody>';
+
+  let selWeights = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    // Compute causal softmax for row i
+    const logits = [];
+    for (let j = 0; j <= i; j++) logits.push(baseScores[i][j] * mult);
+    const maxL = Math.max(...logits);
+    const exps = logits.map(v => Math.exp(v - maxL));
+    const sumE = exps.reduce((a, b) => a + b, 0);
+    const probs = exps.map(e => e / sumE);
+    if (i === selectedRow) selWeights = probs;
+
+    const isSel = (i === selectedRow);
+    html += `<tr class="${isSel ? 'selected-row' : ''}" style="cursor:pointer;" onclick="selectRow(${i})">`;
+    html += `<th>"${tokens[i]}" (t=${i}) ${isSel ? '👈' : ''}</th>`;
+
+    for (let j = 0; j < tokens.length; j++) {
+      if (j > i) {
+        html += `<td style="background:#fff1f2; color:#be123c; font-size:11.5px;">-∞ → 0% 🔒</td>`;
+      } else {
+        const p = probs[j];
+        const alpha = Math.min(0.92, p * 1.05);
+        const bg = useScale
+          ? `rgba(5, 150, 105, ${alpha.toFixed(2)})`
+          : `rgba(225, 29, 72, ${alpha.toFixed(2)})`;
+        const fg = alpha > 0.45 ? '#fff' : '#0f172a';
+        html += `<td style="background:${bg}; color:${fg}; font-weight:${p > 0.25 ? 700 : 400};">${(p * 100).toFixed(1)}%</td>`;
+      }
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  document.getElementById('att-matrix-wrap').innerHTML = html;
+
+  const maxP = Math.max(...selWeights);
+  const parts = selWeights.map((p, j) => `<code class="mono">"${tokens[j]}"(${(p*100).toFixed(1)}%)</code>`).join(' + ');
+  document.getElementById('att-explain').innerHTML = `
+    当前点击了第 ${selectedRow} 行的 <b>"${tokens[selectedRow]}"</b>：它聚合的信息 = ${parts}。<br/>
+    ${useScale
+      ? `<span class="tag-upd">✅ 已开启 ÷ √${dk} 缩放</span>：注意力分布温和均匀（最大权重 ${(maxP*100).toFixed(1)}%），可以同时吸收多个历史词的信息！`
+      : `<span class="tag-bwd">⚠️ 已关闭缩放（d_k=${dk}）</span>：点积方差放大了 ${dk} 倍，Softmax 严重尖锐化（最大权重飙到 <b>${(maxP*100).toFixed(1)}%</b>），几乎退化成只看 1 个词的 One-Hot，其他历史信息全丢了！`
+    }
+  `;
+}
+
+dkSlider.addEventListener('input', renderAttention);
+renderAttention();
+
+/* Sidebar active link highlight */
+const sections = document.querySelectorAll('section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+
+</div>
