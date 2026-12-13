@@ -27,6 +27,8 @@ permalink: /llm-course/
   --indigo-bg: #eef2ff;
   --pink: #be185d;
   --pink-bg: #fdf2f8;
+  --amber: #b45309;
+  --amber-bg: #fffbeb;
   --green: #059669;
   --green-bg: #ecfdf5;
   max-width: 960px;
@@ -181,6 +183,7 @@ a.llm-card:hover {
 .llm-card.is-indigo .llm-no { color: var(--indigo); }
 .llm-card.is-emerald .llm-no { color: var(--green); }
 .llm-card.is-pink .llm-no { color: var(--pink); }
+.llm-card.is-amber .llm-no { color: var(--amber); }
 .llm-card.is-planned .llm-no { color: var(--light); }
 .llm-tag {
   padding: 3px 9px;
@@ -246,8 +249,8 @@ a.llm-card:hover {
   </div>
 
   <div class="llm-stats">
-    <div class="llm-stat"><strong>9</strong><span>节主线课程</span></div>
-    <div class="llm-stat"><strong>8 / 9</strong><span>课已发布（含交互与视频）</span></div>
+    <div class="llm-stat"><strong>9</strong><span>节完整主线课程</span></div>
+    <div class="llm-stat"><strong>9 / 9</strong><span>全部完结（含交互与视频）</span></div>
     <div class="llm-stat"><strong>100%</strong><span>真实代码与交互实验</span></div>
   </div>
 
@@ -343,18 +346,18 @@ a.llm-card:hover {
         <span class="llm-status">已发布 · 含 BPE 压缩实验室与语音总结视频</span>
       </a>
 
-      <div class="llm-card is-planned">
+      <a class="llm-card is-published is-amber" href="/llm-08-gpt2-124m/">
         <div>
-          <div class="llm-card-top"><span class="llm-no">LESSON 08</span><span class="llm-tag">GPT-2 · Decoding</span></div>
-          <h4>迈向真实大模型：GPT-2 复现、采样旋钮与 KV Cache</h4>
-          <p>把 nanoGPT 放大到真实规模，用实测数据看懂 Temperature、Top-P 与推理加速。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 08 · 收官</span><span class="llm-tag">GPT-2 (124M)</span></div>
+          <h4>Let's reproduce GPT-2 (124M)：榨干 GPU 算力，训出超越官方的 GPT-2</h4>
+          <p>点亮 7 大 GPU 10 倍提速神技，拆解梯度累积与多卡 DDP，在 10B FineWeb-Edu 上正面击败 OpenAI 官方模型。</p>
         </div>
-        <span class="llm-status">规划中 · 待更新</span>
-      </div>
+        <span class="llm-status">已发布 · 含 GPU 提速实验与语音总结视频</span>
+      </a>
     </div>
   </section>
 
   <div class="llm-foot">
-    <strong>更新说明：</strong>旧版 24 篇大纲式 LLM 课程已安全归档下架；新版将按 Karpathy <em>Zero to Hero</em> 路线逐课精修，每课配套交互式计算实验与 1 分钟中文语音总结视频。
+    <strong>完结说明：</strong>Karpathy <em>Neural Networks: Zero to Hero</em> 全 9 课交互式笔记与配套 1080p 语音总结视频已全部精修上线！建议从 Lesson 01 顺序通关，也可直接点击任意章节进入交互实验。
   </div>
 </div>

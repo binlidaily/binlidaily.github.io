@@ -1,0 +1,840 @@
+---
+layout: post
+title: "Let's reproduce GPT-2 (124M)：榨干 GPU 算力，从零训出超越 OpenAI 官方的 GPT-2！"
+subtitle: "Neural Networks: Zero to Hero 第 9 课（收官）· 7 大 GPU 提速神技、DDP 与 10B FineWeb-Edu"
+excerpt: "从零复现 1.24 亿参数 GPT-2，点亮 TF32/BF16/torch.compile/FlashAttention 让速度狂飙 10 倍，在 10B FineWeb-Edu 上正面击败 OpenAI 官方模型。"
+tags: [LLM, Karpathy, GPT-2, FlashAttention, DDP, 深度学习]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-08-gpt2-124m/
+---
+<style>
+.content-shell--post:has(#lesson-08) { width: min(1600px, calc(100% - 24px)); }
+#lesson-08 {
+  border-radius: 16px;
+  overflow: visible;
+  
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --accent: #b45309;      /* Finale Gold/Amber theme for Lecture 9 */
+      --accent-bg: #fffbeb;
+      --accent-border: #fde68a;
+
+      --fwd: #2563eb;
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --upd: #059669;
+      --upd-bg: #ecfdf5;
+      --upd-border: #a7f3d0;
+
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .series-nav {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--accent-bg); color: var(--accent); }
+    .series-nav a.current { background: var(--accent); color: #fff; }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #1c1917 0%, #78350f 52%, #b45309 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(120, 53, 15, 0.24);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      color: #fef3c7;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 27px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #fde68a;
+      max-width: 780px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.26); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 { font-size: 21px; margin-bottom: 12px; letter-spacing: -0.01em; }
+    .card h3 { font-size: 16.5px; margin: 20px 0 10px; color: var(--text); }
+    .card p { color: var(--text-muted); margin-bottom: 12px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.gold { background: var(--accent-bg); border-color: var(--accent); color: #78350f; }
+    .callout.info { background: var(--fwd-bg); border-color: var(--fwd); color: #1e3a8a; }
+    .callout.danger { background: var(--bwd-bg); border-color: var(--bwd); color: #881337; }
+    .callout.success { background: var(--upd-bg); border-color: var(--upd); color: #065f46; }
+
+    .tag-gold { background: var(--accent-bg); color: var(--accent); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-fwd { background: var(--fwd-bg); color: var(--fwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--upd-bg); color: var(--upd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mini-card h4 { font-size: 14.5px; margin-bottom: 6px; }
+    .mini-card p { font-size: 13.5px; margin-bottom: 0; }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .cm { color: #64748b; font-style: italic; }
+    .num { color: #fbbf24; }
+    .str { color: #34d399; }
+
+    .interactive-box {
+      border: 1.5px solid var(--accent-border);
+      background: linear-gradient(180deg, #fffdf4 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--accent);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .opt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .opt-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .opt-item.on {
+      border-color: var(--upd);
+      background: var(--upd-bg);
+    }
+    .opt-left { display: flex; align-items: center; gap: 10px; }
+    .opt-chk {
+      width: 20px; height: 20px; border-radius: 6px;
+      border: 2px solid var(--border);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 800; background: #fff; flex-shrink: 0;
+    }
+    .opt-item.on .opt-chk { background: var(--upd); border-color: var(--upd); color: #fff; }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .stat-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-label { font-size: 11.5px; color: var(--text-light); }
+    .stat-val { font-size: 20px; font-weight: 800; font-family: "SF Mono", Menlo, monospace; margin-top: 2px; }
+
+    select {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 13px;
+      background: #fff;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-soft); font-weight: 700; color: var(--text); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+    summary { font-weight: 600; cursor: pointer; color: var(--text); }
+    details p { margin-top: 10px; margin-bottom: 0; font-size: 14px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .grid-4, .stat-strip { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
+  }
+}
+</style>
+<div id="lesson-08">
+
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="series-nav" style="flex-wrap:wrap;">
+      <a href="/llm-course/">目录</a>
+      <a href="/llm-01-micrograd/">1</a>
+      <a href="/llm-02-makemore-bigram/">2</a>
+      <a href="/llm-02b-makemore-mlp/">2b</a>
+      <a href="/llm-03-makemore-batchnorm/">3</a>
+      <a href="/llm-04-backprop-ninja/">4</a>
+      <a href="/llm-05-wavenet/">5</a>
+      <a href="/llm-06-gpt/">6</a>
+      <a href="/llm-07-tokenizer/">7</a>
+      <a href="/llm-08-gpt2-124m/" class="current">8</a>
+    </div>
+    <div class="sidebar-title">终极篇复习目录</div>
+    <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
+      <li><a href="#overview"><span class="toc-num">0</span>4 小时主线：3 大阶段全景</a></li>
+      <li><a href="#arch"><span class="toc-num">1</span>GPT-2 架构 4 大实战细节</a></li>
+      <li><a href="#speedup"><span class="toc-num">2</span>互动①：GPU 10× 提速 7 神技</a></li>
+      <li><a href="#recipe"><span class="toc-num">3</span>工业级炼丹配方（GPT-3 标准）</a></li>
+      <li><a href="#accum-calc"><span class="toc-num">4</span>互动②：梯度累积 &amp; DDP 计算器</a></li>
+      <li><a href="#eval"><span class="toc-num">5</span>FineWeb-Edu 与超越官方战绩</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">6</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · 第 9 课（压轴大结局 🏆）</div>
+      <h1>Let's reproduce GPT-2 (124M)：榨干 GPU 算力，从零训出超越 OpenAI 官方的 GPT-2！</h1>
+      <p>
+        4 小时工业级 LLM 系统工程封神之作！Karpathy 从零写完 <b>1.24 亿参数 GPT-2</b>，用 <b>TF32 / BF16 / torch.compile / FlashAttention / 50304 凑整词表 / 8 卡 DDP</b> 把训练速度狂拉 <b>10 倍+</b>，仅花约 <b>90 分钟（~$20）</b> 就在 <b>HellaSwag</b> 评测上正面击败 OpenAI 2019 年官方 GPT-2！
+      </p>
+      <div class="hero-links">
+        <a href="https://www.youtube.com/watch?v=l8pRSuU81PU" target="_blank">YouTube 原视频 (4h) ↗</a>
+        <a href="https://github.com/karpathy/build-nanogpt" target="_blank">GitHub: build-nanogpt ↗</a>
+        <a href="https://github.com/karpathy/nanoGPT" target="_blank">GitHub: nanoGPT ↗</a>
+        <a href="https://github.com/karpathy/llm.c" target="_blank">GitHub: llm.c ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频 · 收官之战</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#fffbeb;color:#b45309;border:1px solid #fde68a;">约 70 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：真实 GPT-2 (124M) 4 大架构升级、7 大 GPU 10 倍提速神技、GPT-3 训练配方与 DDP 拆解，以及 10B FineWeb-Edu 击败官方 GPT-2！</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson08-gpt2/gpt2-124m-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson08-gpt2/gpt2-124m-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
+
+    <!-- Section 0: 3-Stage Overview -->
+    <section id="overview" class="card">
+      <span class="section-tag">全貌总览</span>
+      <h2>0. 一眼看懂这 4 小时在干什么：3 大阶段通关路线</h2>
+      <div class="grid-3" style="margin-top:12px;">
+        <div class="mini-card" style="background:#fff; border-top:4px solid var(--fwd);">
+          <h4 style="color:var(--fwd);">阶段 ① 搭骨架 &amp; 核对官方权重</h4>
+          <p>按 GPT-2 (124M) 精确配置（<code class="mono">12层 / 12头 / 768维 / 50257词表</code>）搭好模型，直接把 HuggingFace 官方权重加载进来，验证生成结果 100% 一致！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:4px solid var(--accent);">
+          <h4 style="color:var(--accent);">阶段 ② 7 大 GPU 极速优化（10×！）</h4>
+          <p>用 <b>TF32、BF16、torch.compile、FlashAttention、50304 词表对齐、Fused AdamW</b> 把单步耗时从 <code class="mono">~1000ms</code> 干到 <code class="mono">&lt;100ms</code>！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:4px solid var(--upd);">
+          <h4 style="color:var(--upd);">阶段 ③ 工业配方 + 8 卡 DDP 实战</h4>
+          <p>套用 GPT-3 论文超参（0.5M 梯度累积、余弦退火、梯度裁剪、8×A100 分布式），在 <b>FineWeb-Edu 10B tokens</b> 上训出超越官方的 GPT-2！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: 4 GPT-2 Architecture Details -->
+    <section id="arch" class="card">
+      <span class="section-tag">阶段 ①：架构精修</span>
+      <h2>1. 真实 GPT-2 (124M) 比第 6 课多出的 4 个关键设计细节</h2>
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--upd);">
+          <h4>🔗 1. 权重共享（Weight Tying）— 白省 30% 参数！</h4>
+          <p><code class="mono">self.transformer.wte.weight = self.lm_head.weight</code><br/>
+          输入词嵌入和输出分类头<b>指向同一块显存</b>！语义相似的词在输入输出两端本就该相似，直接省掉 <code class="mono">50257 × 768 ≈ 38.6M</code> 参数，不仅更省显存而且训练效果更好！</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--accent);">
+          <h4>⚖️ 2. 残差分支初始化缩放（<code class="mono">1 / √(2N)</code>）</h4>
+          <p>回忆残差流：<code class="mono">x = x + attn(x) + mlp(x)</code>。12 层有 24 个分支不断往主干加，方差会暴涨 24 倍！
+          GPT-2 给每个残差分支末端的 <code class="mono">c_proj</code> 权重额外乘以 <code class="mono"><b>(2 * n_layer)**-0.5</b></code>，把残差流方差稳稳锁回 1.0！</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--fwd);">
+          <h4>🌊 3. GELU 激活函数（告别死亡 ReLU）</h4>
+          <p>相比 ReLU 在负半轴一刀切死（梯度为 0），<b>GELU</b> 是一条平滑过渡的曲线，负半轴附近仍有微小梯度流过，是现代 GPT/BERT 的标配激活函数。</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--purple);">
+          <h4>⚡ 4. 合并 QKV 矩阵（一次算完 3 个投影）</h4>
+          <p>不再建 3 个独立的 Linear 层，而是用 1 个 <code class="mono">c_attn = Linear(C, 3*C)</code> 一次矩阵乘法算完 Q、K、V，再 <code class="mono">split</code> 并 <code class="mono">transpose(1, 2)</code> 成 <code class="mono">(B, n_head, T, head_size)</code> 交给 GPU 一次性并行！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive 7 GPU Speedups -->
+    <section id="speedup" class="card" style="border:2px solid var(--accent-border);">
+      <span class="section-tag">阶段 ②：系统工程核心</span>
+      <h2>2. 互动实验：点亮 Karpathy 的 7 大 GPU 提速神技，看速度狂飙 10 倍！</h2>
+      <p>
+        深度学习不只是数学，更是<b>硬件系统工程</b>！GPU 真正的瓶颈往往不是算力不够，而是<b>数据在慢速显存（HBM）和极速片上缓存（SRAM）之间搬运太慢（Memory-bound）</b>！
+        依次勾选下面 7 项优化，看看单步耗时和吞吐量（Tokens/s）的惊人变化：
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🚀 A100 单卡 GPT-2 (124M) 提速模拟面板（B=16, T=1024）</div>
+          <div style="display:flex; gap:8px;">
+            <button class="primary" onclick="setAllOpts(true)">🔥 一键全开（看极限速度）</button>
+            <button onclick="setAllOpts(false)">↺ 全部关闭（回到基线）</button>
+          </div>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-box">
+            <div class="stat-label">单步耗时 (ms / step)</div>
+            <div class="stat-val" id="sp-ms" style="color:var(--bwd)">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">吞吐量 (tokens / sec)</div>
+            <div class="stat-val" id="sp-tps" style="color:var(--upd)">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">相比基线总提速</div>
+            <div class="stat-val" id="sp-x" style="color:var(--accent)">-</div>
+          </div>
+        </div>
+
+        <div id="opt-list" class="opt-list"></div>
+      </div>
+
+      <div class="callout info">
+        <strong>🔥 两大封神技巧原理解密：</strong><br/>
+        • <b>FlashAttention 为什么快到离谱？</b> 传统自注意力要把巨大的 <code class="mono">(T, T)</code> 矩阵写进慢速 HBM 显存再读出来算 Softmax；FlashAttention 用 <b>Online Softmax</b> 算法把整个计算切块塞进极快的片上 SRAM 一次性算完，<b>从不在 HBM 里物化 (T, T) 矩阵</b>！虽然浮点运算略多，但显存读写暴降，速度反而快 2 倍+！<br/>
+        • <b>为什么把词表 <code class="mono">50257 → 50304</code> 反而更快？</b> <code class="mono">50257</code> 是个丑陋的奇数，GPU 矩阵块计算最爱 <b>128 的倍数</b>（<code class="mono">50304 = 128 × 393</code>）。多补 47 个永远不会出现的假 token，消除尾部零头线程浪费，白赚 4%+ 提速！
+      </div>
+    </section>
+
+    <!-- Section 3: GPT-3 Training Recipe -->
+    <section id="recipe" class="card">
+      <span class="section-tag">阶段 ③：工业级配方</span>
+      <h2>3. 严格复现 GPT-2 / GPT-3 训练配方：4 个稳定收敛的护城河</h2>
+
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--fwd);">
+          <h4>1. 余弦退火 + 热身（Cosine Decay + Warmup）</h4>
+          <p>前 715 步（~3.75亿 tokens）学习率从 0 线性热身到 <code class="mono">6e-4</code>，避免初期随机权重梯度爆炸；随后按余弦曲线平滑降到 <code class="mono">6e-5</code>（10%）。</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--bwd);">
+          <h4>2. 梯度裁剪（Gradient Clipping = 1.0）</h4>
+          <p><code class="mono">torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)</code><br/>
+          防止训练中偶尔遇到“奇葩坏 Batch”产生超大梯度，一拳把辛辛苦苦训了几小时的权重打崩！</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--upd);">
+          <h4>3. Weight Decay 精细分组（只衰减 2D 矩阵！）</h4>
+          <p>把参数分成两组：<code class="mono">p.dim() &gt;= 2</code> 的权重矩阵（Embedding、Linear）开启 <code class="mono">weight_decay=0.1</code>；<b>1D 参数（所有 bias 和 LayerNorm）设为 0.0</b>，不衰减！</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--accent);">
+          <h4>4. 8 卡 DDP（DistributedDataParallel）</h4>
+          <p>用 <code class="mono">torchrun --nproc_per_node=8</code> 启动 8 个进程，每张卡拿不同数据切片。<b>只在梯度累积的最后一步</b>开启 <code class="mono">AllReduce</code> 同步平均梯度，大幅减少卡间通信！</p>
+        </div>
+      </div>
+
+      <div class="callout danger" style="margin-top:14px;">
+        <strong>🚨 视频里重点抓出的致命 Bug：梯度累积必须除以 <code class="mono">grad_accum_steps</code>！</strong><br/>
+        因为 <code class="mono">F.cross_entropy</code> 默认是对每个 Micro-batch 取<b>平均</b>，如果你连续跑 32 个小步做 <code class="mono">loss.backward()</code>（梯度自动 <code class="mono">+=</code>），相当于把 32 份平均梯度<b>直接相加放大了 32 倍</b>！必须在 backward 前写一行 <code class="mono"><b>loss = loss / grad_accum_steps</b></code> 才能数学等价于 0.5M 大 Batch！
+      </div>
+    </section>
+
+    <!-- Section 4: Interactive Gradient Accumulation & DDP Calculator -->
+    <section id="accum-calc" class="card">
+      <span class="section-tag">互动计算器</span>
+      <h2>4. 梯度累积（Gradient Accumulation）&amp; 多卡 DDP 拆解计算器</h2>
+      <p>
+        GPT-2/3 论文要求每一步优化器的全局 Batch 大小达到 <b>~50 万个 tokens（<code class="mono">524,288 = 2¹⁹</code>）</b>，但单张显卡装不下。选一下你的显卡配置，立刻算出需要累积几步：
+      </p>
+
+      <div class="interactive-box">
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
+            <div style="font-size:12px; font-weight:700; margin-bottom:6px;">目标全局 Batch (tokens)</div>
+            <select id="ga-total" style="width:100%;" onchange="calcGA()">
+              <option value="524288" selected>524,288 (GPT-2 标配 0.5M)</option>
+              <option value="262144">262,144 (0.25M)</option>
+              <option value="1048576">1,048,576 (1.0M)</option>
+            </select>
+          </div>
+          <div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
+            <div style="font-size:12px; font-weight:700; margin-bottom:6px;">单卡 Micro-batch (B × 1024)</div>
+            <select id="ga-b" style="width:100%;" onchange="calcGA()">
+              <option value="8">B = 8 (小显存显卡)</option>
+              <option value="16">B = 16 (24GB/40GB)</option>
+              <option value="32">B = 32 (40GB/80GB)</option>
+              <option value="64" selected>B = 64 (A100 80GB)</option>
+            </select>
+          </div>
+          <div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
+            <div style="font-size:12px; font-weight:700; margin-bottom:6px;">DDP 显卡数量 (num_gpus)</div>
+            <select id="ga-gpu" style="width:100%;" onchange="calcGA()">
+              <option value="1">1 卡 (单机单卡)</option>
+              <option value="4">4 卡 DDP</option>
+              <option value="8" selected>8 卡 DDP (8×A100)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="ga-out" style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px 18px; font-size:14px;"></div>
+      </div>
+    </section>
+
+    <!-- Section 5: FineWeb-Edu & HellaSwag Results -->
+    <section id="eval" class="card">
+      <span class="section-tag">终极战绩</span>
+      <h2>5. 数据集与评测：10B FineWeb-Edu 正面击败 OpenAI 官方 GPT-2！</h2>
+      <table>
+        <thead>
+          <tr><th>模型</th><th>训练数据</th><th>HellaSwag 准确率</th><th>结论</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>OpenAI 官方 GPT-2 (124M)</b></td>
+            <td>WebText (~40GB, 闭源)</td>
+            <td class="mono"><b>29.55%</b></td>
+            <td>2019 年官方标杆</td>
+          </tr>
+          <tr>
+            <td><b>本课复现（1 轮 10B tokens）</b></td>
+            <td>FineWeb-Edu (高质量开源教育语料)</td>
+            <td class="mono" style="color:var(--upd); font-weight:800;">30.7% 🎉</td>
+            <td><span class="tag-upd">仅 10B 就反超官方！</span>（8×A100 耗时 ~90 分钟，约 $20）</td>
+          </tr>
+          <tr>
+            <td><b>本课复现（4 轮 40B tokens）</b></td>
+            <td>FineWeb-Edu</td>
+            <td class="mono" style="color:var(--accent); font-weight:800;">~33.7% 🏆</td>
+            <td>甚至逼近参数量 3 倍的 <b>GPT-2 Medium (355M)</b>！</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout gold">
+        <strong>🏆 全系列毕业总结：</strong>
+        从第 1 课 100 行 Python 标量求导 <code class="mono">Micrograd</code>，到第 9 课在 8 张 A100 上正面击败 OpenAI 官方 GPT-2 (124M)——你已经完整打通了现代大语言模型从<b>数学原理、核心架构、分词器到 GPU 底层系统优化</b>的全部黑盒！
+      </div>
+    </section>
+
+    <!-- Section 6: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>6. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习第 9 课时，先试着不看答案回答这 5 个高频系统工程题：</p>
+
+      <details>
+        <summary>Q1：什么是 Weight Tying（权重共享）？在 GPT-2 (124M) 里省了多少参数？</summary>
+        <p>让输入词嵌入矩阵 <code class="mono">wte.weight</code> 和输出分类头 <code class="mono">lm_head.weight</code> 共享同一个参数张量，直接省下 <code class="mono">50257 × 768 ≈ 38.6M</code> 参数（约占总参数量的 30%），同时提升了泛化能力。</p>
+      </details>
+
+      <details>
+        <summary>Q2：为什么把词表大小从 50257 补齐到 50304，参数变多了但 GPU 反而跑得更快？</summary>
+        <p><code class="mono">50257</code> 不能被 2 的幂次整除，会导致 GPU CUDA 矩阵分块计算产生大量低效的尾部零头线程；补齐到 <code class="mono">50304</code>（128 的整数倍）后硬件彻底对齐，反而提速 ~4%！</p>
+      </details>
+
+      <details>
+        <summary>Q3：为什么 FlashAttention 比普通手写自注意力既快又省显存？</summary>
+        <p>因为 GPU 的瓶颈在于 HBM（慢速大显存）与 SRAM（极速片上缓存）之间的数据搬运。FlashAttention 利用 Online Softmax 分块计算，<b>从不在 HBM 里生成巨大的 (T, T) 注意力矩阵</b>，大幅削减显存读写次数！</p>
+      </details>
+
+      <details>
+        <summary>Q4：做梯度累积（Gradient Accumulation）时，为什么必须执行 loss = loss / grad_accum_steps？</summary>
+        <p>因为 Cross-Entropy 默认对每个 Micro-batch 取平均，连续调用 <code class="mono">grad_accum_steps</code> 次 <code class="mono">backward()</code> 会把这些平均梯度直接相加（放大了 <code class="mono">grad_accum_steps</code> 倍），除以步数才能和真正的大 Batch 平均梯度严格等价。</p>
+      </details>
+
+      <details>
+        <summary>Q5：为什么训练 GPT-2 优先选 BF16 而不是 FP16？</summary>
+        <p><b>BF16 保留了和 FP32 一样宽的 8 位指数域</b>（数值表示范围一样大），极少发生下溢/溢出，因此不需要像 FP16 那样额外挂复杂的 <code class="mono">GradScaler</code>，开箱即用且极稳！</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   1. Interactive 7 GPU Speedups Panel
+   ========================================================= */
+const opts = [
+  { id: 'tf32',    name: '① 开启 TF32 矩阵精度',        code: "torch.set_float32_matmul_precision('high')", factor: 0.34, on: true,  desc: '矩阵乘法改用 19-bit TensorCore，单卡直接白嫖 ~3× 提速！' },
+  { id: 'bf16',    name: '② BF16 混合精度 autocast',    code: "torch.autocast('cuda', dtype=torch.bfloat16)", factor: 0.85, on: true,  desc: '激活值显存减半、带宽翻倍，且不用配 FP16 的 GradScaler！' },
+  { id: 'compile', name: '③ torch.compile 算子融合',    code: "model = torch.compile(model)", factor: 0.48, on: true,  desc: '消除 Python 开销，把零散算子融合成单个 Kernel，大减显存往返！' },
+  { id: 'flash',   name: '④ FlashAttention 极速注意力', code: "F.scaled_dot_product_attention(..., is_causal=True)", factor: 0.72, on: true,  desc: '永不在 HBM 物化 (T, T) 矩阵，片上 SRAM 分块一次算完！' },
+  { id: 'nice',    name: '⑤ 消灭丑数字 50257 → 50304',  code: "vocab_size = 50304  # 128 × 393", factor: 0.96, on: true,  desc: '对齐 128 的倍数，消除 CUDA 尾部零头线程浪费，白赚 ~4%！' },
+  { id: 'fused',   name: '⑥ Fused AdamW 融合优化器',    code: "AdamW(..., fused=True)", factor: 0.95, on: true,  desc: '把遍历更新所有参数的循环融合成单次 GPU Kernel 调用！' }
+];
+
+const baseMs = 1000.0; // Baseline FP32 ~1000ms for B=16, T=1024 (16,384 tokens)
+const tokensPerStep = 16 * 1024;
+
+function toggleOpt(idx) {
+  opts[idx].on = !opts[idx].on;
+  renderSpeedup();
+}
+
+function setAllOpts(flag) {
+  opts.forEach(o => o.on = flag);
+  renderSpeedup();
+}
+
+function renderSpeedup() {
+  let ms = baseMs;
+  for (const o of opts) {
+    if (o.on) ms *= o.factor;
+  }
+  const tps = Math.round(tokensPerStep / (ms / 1000));
+  const speedup = baseMs / ms;
+
+  document.getElementById('sp-ms').textContent = ms.toFixed(1) + ' ms';
+  document.getElementById('sp-ms').style.color = ms < 150 ? 'var(--upd)' : 'var(--bwd)';
+  document.getElementById('sp-tps').textContent = tps.toLocaleString();
+  document.getElementById('sp-x').textContent = speedup.toFixed(1) + 'x';
+
+  document.getElementById('opt-list').innerHTML = opts.map((o, idx) => `
+    <div class="opt-item ${o.on ? 'on' : ''}" onclick="toggleOpt(${idx})">
+      <div class="opt-left">
+        <span class="opt-chk">${o.on ? '✓' : ''}</span>
+        <div>
+          <div style="font-weight:700; font-size:13.5px; color:var(--text);">${o.name} <code class="mono" style="font-size:11.5px; color:var(--text-light); font-weight:400;">${o.code}</code></div>
+          <div style="font-size:12.5px; color:var(--text-muted);">${o.desc}</div>
+        </div>
+      </div>
+      <span class="mono" style="font-size:12px; font-weight:700; color:${o.on ? 'var(--upd)' : 'var(--text-light)'}; flex-shrink:0;">
+        ${o.on ? '已开启' : '未开启'}
+      </span>
+    </div>
+  `).join('');
+}
+renderSpeedup();
+
+
+/* =========================================================
+   2. Gradient Accumulation & DDP Calculator
+   ========================================================= */
+function calcGA() {
+  const total = parseInt(document.getElementById('ga-total').value, 10);
+  const B = parseInt(document.getElementById('ga-b').value, 10);
+  const T = 1024;
+  const gpus = parseInt(document.getElementById('ga-gpu').value, 10);
+
+  const perMicro = B * T * gpus;
+  const accum = Math.max(1, Math.round(total / perMicro));
+  const actualTotal = perMicro * accum;
+
+  document.getElementById('ga-out').innerHTML = `
+    <div style="margin-bottom:6px;">
+      • 每次 Micro-step（${gpus} 卡并发）处理：<code class="mono"><b>${B} × ${T} × ${gpus} = ${perMicro.toLocaleString()} tokens</b></code>
+    </div>
+    <div style="margin-bottom:6px;">
+      • 需要梯度累积步数：<span class="tag-gold" style="font-size:15px; font-family:monospace;">grad_accum_steps = ${accum}</span>（实际每大步 = <code class="mono">${actualTotal.toLocaleString()} tokens</code>）
+    </div>
+    <div style="color:var(--bwd); font-weight:600;">
+      • 每次 backward 前必须缩放：<code class="mono">loss = loss / ${accum}</code>，并在第 ${accum} 步才做 DDP AllReduce 同步 + <code class="mono">optimizer.step()</code>！
+    </div>
+  `;
+}
+calcGA();
+
+/* Sidebar active link highlight */
+const sections = document.querySelectorAll('section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+
+</div>
