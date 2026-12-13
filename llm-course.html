@@ -17,6 +17,8 @@ permalink: /llm-course/
   --blue-bg: #eff6ff;
   --purple: #7c3aed;
   --purple-bg: #f5f3ff;
+  --sky: #0284c7;
+  --sky-bg: #f0f9ff;
   --teal: #0d9488;
   --teal-bg: #f0fdfa;
   --orange: #ea580c;
@@ -173,6 +175,7 @@ a.llm-card:hover {
   color: var(--blue);
 }
 .llm-card.is-purple .llm-no { color: var(--purple); }
+.llm-card.is-sky .llm-no { color: var(--sky); }
 .llm-card.is-teal .llm-no { color: var(--teal); }
 .llm-card.is-orange .llm-no { color: var(--orange); }
 .llm-card.is-indigo .llm-no { color: var(--indigo); }
@@ -243,8 +246,8 @@ a.llm-card:hover {
   </div>
 
   <div class="llm-stats">
-    <div class="llm-stat"><strong>8</strong><span>节主线课程</span></div>
-    <div class="llm-stat"><strong>7 / 8</strong><span>课已发布（含交互与视频）</span></div>
+    <div class="llm-stat"><strong>9</strong><span>节主线课程</span></div>
+    <div class="llm-stat"><strong>8 / 9</strong><span>课已发布（含交互与视频）</span></div>
     <div class="llm-stat"><strong>100%</strong><span>真实代码与交互实验</span></div>
   </div>
 
@@ -273,6 +276,15 @@ a.llm-card:hover {
           <p>统计查表与单层神经网络两条路线殊途同归，4 步推导出 NLL Loss，亲眼看梯度下降长成概率表。</p>
         </div>
         <span class="llm-status">已发布 · 含实时训练实验与语音总结视频</span>
+      </a>
+
+      <a class="llm-card is-published is-sky" href="/llm-02b-makemore-mlp/">
+        <div>
+          <div class="llm-card-top"><span class="llm-no">LESSON 02b</span><span class="llm-tag">makemore · MLP</span></div>
+          <h4>Makemore Part 2：复现 Bengio 2003 经典 MLP 语言模型与词嵌入</h4>
+          <p>扩展到 3 字符上下文与词嵌入表，掌握 view() 零拷贝与学习率扫描，亲眼看 2D 空间里元音自动聚团。</p>
+        </div>
+        <span class="llm-status">已发布 · 含 2D 词嵌入交互图与语音总结视频</span>
       </a>
 
       <a class="llm-card is-published is-teal" href="/llm-03-makemore-batchnorm/">

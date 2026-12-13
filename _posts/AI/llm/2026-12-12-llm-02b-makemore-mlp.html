@@ -1,0 +1,870 @@
+---
+layout: post
+title: "Building makemore Part 2：复现 Bengio 2003 经典 MLP 语言模型与词嵌入！"
+subtitle: "Neural Networks: Zero to Hero 第 2b 课 · 词嵌入、view() 零拷贝、学习率扫描与 2D 聚类"
+excerpt: "从 1 字符 Bigram 升级到 3 字符 MLP 语言模型，掌握 view() 与 F.cross_entropy，亲眼看神经网络在 2D 嵌入空间悟出元音和辅音。"
+tags: [LLM, Karpathy, makemore, MLP, Embedding]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-02b-makemore-mlp/
+---
+<style>
+.content-shell--post:has(#lesson-02b) { width: min(1600px, calc(100% - 24px)); }
+#lesson-02b {
+  border-radius: 16px;
+  overflow: visible;
+  
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --accent: #0284c7;      /* Sky Blue theme for Makemore Part 2 MLP */
+      --accent-bg: #f0f9ff;
+      --accent-border: #bae6fd;
+
+      --fwd: #2563eb;
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --upd: #059669;
+      --upd-bg: #ecfdf5;
+      --upd-border: #a7f3d0;
+
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .series-nav {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--accent-bg); color: var(--accent); }
+    .series-nav a.current { background: var(--accent); color: #fff; }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0c4a6e 0%, #0369a1 52%, #0284c7 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(3, 105, 161, 0.2);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #e0f2fe;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 27px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #bae6fd;
+      max-width: 760px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.26); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 { font-size: 21px; margin-bottom: 12px; letter-spacing: -0.01em; }
+    .card h3 { font-size: 16.5px; margin: 20px 0 10px; color: var(--text); }
+    .card p { color: var(--text-muted); margin-bottom: 12px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.sky { background: var(--accent-bg); border-color: var(--accent); color: #0c4a6e; }
+    .callout.warn { background: var(--warn-bg); border-color: var(--warn); color: #92400e; }
+    .callout.danger { background: var(--bwd-bg); border-color: var(--bwd); color: #881337; }
+    .callout.success { background: var(--upd-bg); border-color: var(--upd); color: #065f46; }
+
+    .tag-sky { background: var(--accent-bg); color: var(--accent); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--upd-bg); color: var(--upd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-warn { background: var(--warn-bg); color: var(--warn); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mini-card h4 { font-size: 14.5px; margin-bottom: 6px; }
+    .mini-card p { font-size: 13.5px; margin-bottom: 0; }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .cm { color: #64748b; font-style: italic; }
+    .num { color: #fbbf24; }
+    .str { color: #34d399; }
+
+    .interactive-box {
+      border: 1.5px solid var(--accent-border);
+      background: linear-gradient(180deg, #f4fbff 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--accent);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: var(--surface-soft); }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .svg-wrap svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-soft); font-weight: 700; color: var(--text); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+    summary { font-weight: 600; cursor: pointer; color: var(--text); }
+    details p { margin-top: 10px; margin-bottom: 0; font-size: 14px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
+  }
+}
+</style>
+<div id="lesson-02b">
+
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="series-nav" style="flex-wrap:wrap;">
+      <a href="/llm-course/">目录</a>
+      <a href="/llm-01-micrograd/">1</a>
+      <a href="/llm-02-makemore-bigram/">2</a>
+      <a href="/llm-02b-makemore-mlp/" class="current">2b</a>
+      <a href="/llm-03-makemore-batchnorm/">3</a>
+      <a href="/llm-04-backprop-ninja/">4</a>
+      <a href="/llm-05-wavenet/">5</a>
+      <a href="/llm-06-gpt/">6</a>
+      <a href="/llm-07-tokenizer/">7</a>
+    </div>
+    <div class="sidebar-title">本课复习目录</div>
+    <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
+      <li><a href="#bengio"><span class="toc-num">0</span>Bengio 2003 经典 MLP 架构</a></li>
+      <li><a href="#ce-view"><span class="toc-num">1</span>view() 魔法 &amp; cross_entropy</a></li>
+      <li><a href="#minibatch"><span class="toc-num">2</span>Mini-batch 与学习率扫描器</a></li>
+      <li><a href="#splits"><span class="toc-num">3</span>80/10/10 切分与过拟合诊断</a></li>
+      <li><a href="#emb-viz"><span class="toc-num">4</span>互动图：2D 词嵌入空间</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">5</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · Makemore Part 2 (第 3 课)</div>
+      <h1>Building makemore Part 2：复现 Bengio 2003 经典 MLP 语言模型与词嵌入！</h1>
+      <p>
+        Bigram 只看前 1 个字母远远不够，但看前 3 个字母如果还用查表法，表格会暴涨到 <b>27³ = 19,683</b> 行！
+        这一课 Karpathy 带我们复现深度学习里程碑论文 <b>Bengio et al. (2003)</b>，首次引入<b>词嵌入（Embedding）、多层感知机（MLP）、Mini-batch、学习率扫描（LR Finder）和训练/验证/测试集切分</b>！
+      </p>
+      <div class="hero-links">
+        <a href="https://www.youtube.com/watch?v=TCH_1BHY58I" target="_blank">YouTube 原视频 ↗</a>
+        <a href="https://colab.research.google.com/drive/1YIfmkftLrz6MPTOO9Vwqrop2Q5llHIGK" target="_blank">Colab Notebook ↗</a>
+        <a href="https://github.com/karpathy/makemore" target="_blank">GitHub: karpathy/makemore ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#f0f9ff;color:#0284c7;border:1px solid #bae6fd;">约 70 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：Bengio 2003 经典 MLP 架构、view() 零拷贝与 F.cross_entropy 优化、学习率扫描 + 80/10/10 切分，以及 2D 词嵌入元音聚团奇观。</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson02b-mlp/mlp-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson02b-mlp/mlp-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
+
+    <!-- Section 0: Bengio 2003 Architecture -->
+    <section id="bengio" class="card">
+      <span class="section-tag">里程碑架构</span>
+      <h2>0. 一张图看懂 Bengio 2003 神经网络语言模型（从 1 字升级到 3 字上下文）</h2>
+      <p>
+        为什么词嵌入（Embedding）这么神奇？假设训练集里有 <code class="mono">"a dog was running"</code>，但从未见过 <code class="mono">"a cat was running"</code>。
+        当模型在低维向量空间里把 <code class="mono">dog</code> 和 <code class="mono">cat</code> 学成<b>紧紧挨在一起的向量</b>，它就能把学到的语法规律自动迁移到没见过的新句子上！
+      </p>
+
+      <div class="svg-wrap" style="margin:12px 0;">
+        <svg viewBox="0 0 880 145" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7"/>
+            </marker>
+          </defs>
+          <!-- 1 -->
+          <rect x="8" y="24" width="132" height="94" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+          <text x="74" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">① 前 3 个字符</text>
+          <text x="74" y="70" text-anchor="middle" font-size="12" font-family="monospace" fill="#334155">X: (B, 3)</text>
+          <text x="74" y="94" text-anchor="middle" font-size="11" fill="#64748b">如 ['.', '.', 'e']</text>
+          <text x="74" y="109" text-anchor="middle" font-size="11" font-family="monospace" fill="#0284c7">→ 预测 'm'</text>
+
+          <line x1="140" y1="71" x2="166" y2="71" stroke="#0284c7" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <!-- 2 -->
+          <rect x="170" y="24" width="150" height="94" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="2"/>
+          <text x="245" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0369a1">② 词嵌入查表 C</text>
+          <text x="245" y="70" text-anchor="middle" font-size="12" font-family="monospace" fill="#0c4a6e">emb = C[X]</text>
+          <text x="245" y="92" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#0284c7">(B, 3, 10)</text>
+          <text x="245" y="109" text-anchor="middle" font-size="10.5" fill="#475569">共享同一张查表 C!</text>
+
+          <line x1="320" y1="71" x2="346" y2="71" stroke="#0284c7" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <!-- 3 -->
+          <rect x="350" y="24" width="142" height="94" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8"/>
+          <text x="421" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6d28d9">③ 零拷贝拼接</text>
+          <text x="421" y="70" text-anchor="middle" font-size="12" font-family="monospace" fill="#4c1d95">emb.view(-1, 30)</text>
+          <text x="421" y="94" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#7c3aed">(B, 30)</text>
+          <text x="421" y="109" text-anchor="middle" font-size="10.5" fill="#64748b">3 个 10 维拼成 1 条</text>
+
+          <line x1="492" y1="71" x2="518" y2="71" stroke="#0284c7" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <!-- 4 -->
+          <rect x="522" y="24" width="160" height="94" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.8"/>
+          <text x="602" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#047857">④ 隐藏层 + Tanh</text>
+          <text x="602" y="70" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#065f46">tanh(x @ W1 + b1)</text>
+          <text x="602" y="94" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#059669">(B, 200)</text>
+          <text x="602" y="109" text-anchor="middle" font-size="10.5" fill="#065f46">非线性特征提取</text>
+
+          <line x1="682" y1="71" x2="708" y2="71" stroke="#0284c7" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <!-- 5 -->
+          <rect x="712" y="24" width="160" height="94" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+          <text x="792" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#be123c">⑤ 输出 + Loss</text>
+          <text x="792" y="70" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#881337">h @ W2 + b2</text>
+          <text x="792" y="92" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#e11d48">F.cross_entropy</text>
+          <text x="792" y="109" text-anchor="middle" font-size="10.5" fill="#9f1239">Val Loss ≈ 2.12!</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Section 1: view() & F.cross_entropy -->
+    <section id="ce-view" class="card">
+      <span class="section-tag">PyTorch 工程精髓</span>
+      <h2>1. 两个必懂的底层优化：<code class="mono">view()</code> 零拷贝 &amp; <code class="mono">F.cross_entropy</code></h2>
+
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--purple);">
+          <h4>⚡ 为什么用 <code class="mono">emb.view(-1, 6)</code> 而不用 <code class="mono">torch.cat</code>？</h4>
+          <p><code class="mono">torch.cat</code> 会在显存里<b>复制数据、分配全新内存</b>；而 PyTorch 的张量底层其实都是一维数组（<code class="mono">storage()</code>），<code class="mono">.view()</code> 只是修改读取形状的步长（stride），<b>零内存复制、瞬间完成</b>！写 <code class="mono">-1</code> 让 PyTorch 自动推算 Batch 维大小。</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--bwd);">
+          <h4>🛡️ 为什么实战必须用 <code class="mono">F.cross_entropy</code> 替代手写 Softmax？</h4>
+          <p>
+            <b>① 前向更快</b>：融合算子（Fused Kernel），不创建一堆临时张量；<br/>
+            <b>② 反向更快</b>：直接用化简后的闭式梯度；<br/>
+            <b>③ 数值稳定防爆炸</b>：自动先减最大值，防止 <code class="mono">exp(100)</code> 溢出变成 <code class="mono">NaN</code>！
+          </p>
+        </div>
+      </div>
+
+      <div class="callout danger">
+        <strong>💥 <code class="mono">exp()</code> 数值溢出演示：</strong>
+        如果某一行 <code class="mono">logits = [-5, -3, 0, 100]</code>：<br/>
+        • 直接算 <code class="mono">exp(100)</code> 在 float32 里直接爆成 <b><code class="mono">inf</code></b>，除以总和变成 <code class="mono">inf / inf = <b>NaN</b></code>（训练直接崩溃）！<br/>
+        • <code class="mono">F.cross_entropy</code> 内部先全行减去最大值 <code class="mono">100</code> → <code class="mono">[-105, -103, -100, 0]</code> → 再 <code class="mono">exp()</code> 得到 <code class="mono">[0, 0, 0, 1.0]</code>，<b>数学结果完全等价且永不溢出</b>！
+      </div>
+    </section>
+
+    <!-- Section 2: Mini-batch & Interactive LR Finder -->
+    <section id="minibatch" class="card">
+      <span class="section-tag">炼丹核心技巧</span>
+      <h2>2. Mini-batch 加速 &amp; 互动体验：如何科学找到最佳学习率？</h2>
+      <p>
+        全量 228,146 条样本每步都算一遍太慢了！Karpathy 改成每次随机抽 <b>32 条（Mini-batch）</b>算近似梯度并更新。
+        虽然单步梯度方向带点噪声，但<b>“走 1000 步略带抖动的快步，远胜过走 1 步极其精准的龟速步”</b>！
+      </p>
+
+      <h3>🔍 Karpathy 经典学习率扫描法（LR Finder）</h3>
+      <p>
+        怎么知道学习率该设 <code class="mono">0.001</code>、<code class="mono">0.1</code> 还是 <code class="mono">1.0</code>？
+        在<b>指数空间</b>生成 1000 个候选学习率：<code class="mono">lre = torch.linspace(-3, 0, 1000); lrs = 10**lre</code>，每步换一个更大的学习率并记录 Loss，画出来就是经典的 <b>U 型山谷图</b>！拖动下面滑块感受不同区间的表现：
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">📈 互动实验：学习率扫描（LR Range Test）区间诊断</div>
+          <span class="badge-live">学习率 = 10^(指数)</span>
+        </div>
+
+        <div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:12px;">
+          <label style="display:flex; justify-content:space-between; font-size:13.5px; font-weight:700; margin-bottom:6px;">
+            <span>拖动学习率指数 lre（范围 -3.0 到 0.0）：</span>
+            <span id="lr-readout" class="mono" style="color:var(--accent)">lre = -1.00 → lr = 0.1000</span>
+          </label>
+          <input id="lr-slider" type="range" min="-3.0" max="0.0" step="0.05" value="-1.0" />
+        </div>
+
+        <div class="svg-wrap">
+          <svg id="lr-svg" viewBox="0 0 760 180" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <div id="lr-msg" style="margin-top:10px; font-size:13.5px; color:var(--text-muted);"></div>
+      </div>
+
+      <div class="callout success">
+        <strong>💡 学习率衰减（Learning Rate Decay）：</strong>
+        找到最佳初始学习率（如 <code class="mono">0.1</code>）训练到 Loss 平台期后，把学习率降 10 倍（调到 <code class="mono">0.01</code>）再微调几万步，能让参数稳稳落进谷底最深处！
+      </div>
+    </section>
+
+    <!-- Section 3: Train / Dev / Test Splits -->
+    <section id="splits" class="card">
+      <span class="section-tag">科学评估</span>
+      <h2>3. 训练集 / 验证集 / 测试集（80% / 10% / 10%）与过拟合诊断</h2>
+      <p>
+        当模型参数越来越多时，如果只看训练集 Loss，模型可能只是<b>死记硬背了训练数据</b>（背下 32,033 个名字），根本造不出像样的新名字！因此必须把数据切成三份：
+      </p>
+
+      <div class="grid-3" style="margin:12px 0;">
+        <div class="mini-card" style="background:var(--accent-bg); border-color:var(--accent-border);">
+          <h4 style="color:#0369a1;">📘 训练集 Train (80%)</h4>
+          <p style="color:#0c4a6e;">用来反向传播、更新神经网络参数（相当于<b>平时刷练习题</b>）。</p>
+        </div>
+        <div class="mini-card" style="background:var(--warn-bg); border-color:var(--warn-border);">
+          <h4 style="color:#b45309;">📙 验证集 Dev / Val (10%)</h4>
+          <p style="color:#92400e;">用来调超参数：隐藏层大小、词向量维度、学习率（相当于<b>模拟考</b>）。</p>
+        </div>
+        <div class="mini-card" style="background:var(--upd-bg); border-color:var(--upd-border);">
+          <h4 style="color:#047857;">📗 测试集 Test (10%)</h4>
+          <p style="color:#065f46;">只在全部定型后测极少次数！绝不能拿来调参（相当于<b>最终高考</b>）。</p>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>现象（Train Loss vs Val Loss）</th><th>诊断结论</th><th>对症下药</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code class="mono">Train ≈ Val</code>（且两者都偏高，如 2.35）</td>
+            <td><span class="tag-warn">欠拟合（Underfitting）</span></td>
+            <td>模型太小装不下规律 → <b>扩大隐藏层宽度</b>、<b>增大词嵌入维度</b>（从 2 维扩到 10 维）！</td>
+          </tr>
+          <tr>
+            <td><code class="mono">Train ≪ Val</code>（训练很低，验证不降反升）</td>
+            <td><span class="tag-bwd">过拟合（Overfitting）</span></td>
+            <td>模型在死记硬背 → <b>加更多训练数据</b>、加正则化（L2 / Dropout）、或减小模型规模！</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 4: Interactive 2D Embedding Space Visualization -->
+    <section id="emb-viz" class="card">
+      <span class="section-tag">惊艳可视化</span>
+      <h2>4. 互动图：2D 词嵌入空间——看神经网络自己悟出了“元音和辅音”！</h2>
+      <p>
+        当我们把词嵌入维度设为 <b>2 维</b>（<code class="mono">C: 27×2</code>）并在平面上画出所有 27 个字符训练后的坐标时，震撼的一幕发生了：
+        <b>我们从未教过模型什么是元音、什么是辅音，但它自己把 <code class="mono">a, e, i, o, u</code> 聚成了一团！</b>
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🌌 27 个字符的 2D 词嵌入语义空间（示意还原）</div>
+          <div class="btn-row">
+            <button id="btn-vowels" class="primary" onclick="toggleVowels()">✨ 高亮元音簇 (a, e, i, o, u)</button>
+            <button onclick="selectChar('.')">看特殊符 '.'</button>
+            <button onclick="selectChar('q')">看孤僻字母 'q'</button>
+          </div>
+        </div>
+
+        <div class="svg-wrap">
+          <svg id="emb-svg" viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <div id="emb-info" style="margin-top:10px; font-size:13.5px; color:var(--text-muted);"></div>
+      </div>
+    </section>
+
+    <!-- Section 5: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>5. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习本课时，试着不看答案回答这 4 个问题：</p>
+
+      <details>
+        <summary>Q1：为什么实战中永远推荐用 F.cross_entropy 而不是自己写 exp + 归一化 + log？</summary>
+        <p>三大原因：① <b>前向融合算子</b>省显存更快；② <b>反向解析梯度</b>更简洁高效；③ <b>内部自动减最大值</b>防止 <code class="mono">exp(大数)</code> 溢出成 <code class="mono">inf / NaN</code>。</p>
+      </details>
+
+      <details>
+        <summary>Q2：在 PyTorch 里，emb.view(-1, 6) 为什么比 torch.cat([emb[:,0,:], emb[:,1,:], emb[:,2,:]], 1) 好得多？</summary>
+        <p>① <code class="mono">view()</code> 是<b>零内存拷贝</b>（只改底层一维数组的形状步长视角），而 <code class="mono">cat()</code> 会开辟新内存并复制数据；② <code class="mono">view()</code> 不硬编码上下文长度，扩展更优雅。</p>
+      </details>
+
+      <details>
+        <summary>Q3：如果发现 Train Loss = 2.34、Val Loss = 2.35，说明模型处于什么状态？该怎么改？</summary>
+        <p>说明处于<b>欠拟合（Underfitting）</b>——模型连训练集都没背熟，瓶颈在于模型容量太小！应该扩大隐藏层神经元数量或词嵌入维度（如把 2 维词向量扩成 10 维，最终 Val Loss 从 2.35 一路降到 <b>~2.12</b>！）。</p>
+      </details>
+
+      <details>
+        <summary>Q4：为什么训练后的 2D 词嵌入图里，a, e, i, o, u 会自动聚在一起？</summary>
+        <p>因为名字里元音经常出现在相似的上下文位置、扮演相似的发音角色，模型发现把它们的向量放近能更高效地共享下游隐藏层权重，从而自发学出了“元音”这一语义概念！</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   1. Interactive LR Finder Curve
+   ========================================================= */
+const lrSlider = document.getElementById('lr-slider');
+
+// Simulated classic U-shaped LR finder curve for lre in [-3, 0]
+function lrLoss(lre) {
+  if (lre < -1.0) {
+    // Drops steadily from ~3.2 down to ~2.18
+    return 2.18 + 1.05 * Math.pow((-1.0 - lre) / 2.0, 1.45);
+  } else {
+    // Rises sharply past -0.7 and explodes near 0.0
+    const d = lre + 1.0;
+    return 2.18 + 0.35 * d * d + (d > 0.35 ? 4.2 * Math.pow(d - 0.35, 2.3) : 0);
+  }
+}
+
+function renderLR() {
+  const lre = parseFloat(lrSlider.value);
+  const lr = Math.pow(10, lre);
+  const loss = lrLoss(lre);
+  document.getElementById('lr-readout').textContent = `lre = ${lre.toFixed(2)} → lr = ${lr.toFixed(4)}`;
+
+  const W = 760, H = 180, padL = 48, padR = 24, padT = 18, padB = 30;
+  const toX = x => padL + ((x + 3) / 3) * (W - padL - padR);
+  const toY = y => padT + (1 - Math.min(Math.max(y, 1.8), 4.5) - (-1.8) + (-1.8)) * 0; // clean below
+  const mapY = y => {
+    const clamped = Math.min(4.5, Math.max(1.9, y));
+    return padT + (1 - (clamped - 1.9) / (4.5 - 1.9)) * (H - padT - padB);
+  };
+
+  const pts = [];
+  for (let x = -3.0; x <= 0.001; x += 0.04) {
+    pts.push(`${toX(x).toFixed(1)},${mapY(lrLoss(x)).toFixed(1)}`);
+  }
+
+  const cx = toX(lre).toFixed(1);
+  const cy = mapY(loss).toFixed(1);
+
+  // Zone backgrounds
+  const xSweetL = toX(-1.35).toFixed(1), xSweetR = toX(-0.75).toFixed(1);
+  const xDangerL = toX(-0.45).toFixed(1);
+
+  document.getElementById('lr-svg').innerHTML = `
+    <rect x="${xSweetL}" y="${padT}" width="${(xSweetR - xSweetL).toFixed(1)}" height="${H - padT - padB}" fill="#ecfdf5" opacity="0.8"/>
+    <rect x="${xDangerL}" y="${padT}" width="${(W - padR - xDangerL).toFixed(1)}" height="${H - padT - padB}" fill="#fff1f2" opacity="0.8"/>
+    <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#cbd5e1" stroke-width="1.2"/>
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="${toX(-2.2)}" y="${padT+14}" text-anchor="middle" font-size="11" fill="#64748b">太慢区 (蜗牛爬)</text>
+    <text x="${toX(-1.05)}" y="${padT+14}" text-anchor="middle" font-size="11" font-weight="700" fill="#059669">✅ 最佳谷底 (~0.1)</text>
+    <text x="${toX(-0.22)}" y="${padT+14}" text-anchor="middle" font-size="11" font-weight="700" fill="#e11d48">💥 震荡爆炸区</text>
+    <text x="${toX(-3)}" y="${H-10}" text-anchor="middle" font-size="11" fill="#64748b">10⁻³ (0.001)</text>
+    <text x="${toX(-2)}" y="${H-10}" text-anchor="middle" font-size="11" fill="#64748b">10⁻² (0.01)</text>
+    <text x="${toX(-1)}" y="${H-10}" text-anchor="middle" font-size="11" font-weight="700" fill="#059669">10⁻¹ (0.1)</text>
+    <text x="${toX(0)}"  y="${H-10}" text-anchor="middle" font-size="11" fill="#e11d48">10⁰ (1.0)</text>
+    <polyline fill="none" stroke="#0284c7" stroke-width="2.8" points="${pts.join(' ')}"/>
+    <line x1="${cx}" y1="${H-padB}" x2="${cx}" y2="${cy}" stroke="#94a3b8" stroke-dasharray="4 3"/>
+    <circle cx="${cx}" cy="${cy}" r="6" fill="#0284c7" stroke="#fff" stroke-width="2"/>
+  `;
+
+  let status = '';
+  if (lre < -1.35) status = '<span class="tag-warn">学习率偏小</span>：Loss 下降极其缓慢，训练效率低（但适合最后收尾衰减阶段使用！）。';
+  else if (lre <= -0.75) status = '<span class="tag-upd">✅ 最佳甜点区！</span>：Karpathy 最终就选了 <b>lr = 0.1</b> 作为主训练学习率，下降又快又稳！';
+  else if (lre <= -0.45) status = '<span class="tag-warn">开始不稳定</span>：步子有点大了，Loss 曲线开始剧烈抖动。';
+  else status = '<span class="tag-bwd">💥 太大了！直接震荡爆炸</span>：一步跨过谷底跳到对面山坡，Loss 飙升！';
+
+  document.getElementById('lr-msg').innerHTML = status;
+}
+lrSlider.addEventListener('input', renderLR);
+renderLR();
+
+
+/* =========================================================
+   2. Interactive 2D Embedding Space Scatter Plot
+   ========================================================= */
+const embPoints = [
+  // Vowels cluster (clustered together!)
+  { ch: 'a', x: 0.72, y: 0.68, grp: 'vowel', desc: '元音字母：和 e, i, o, u 紧紧聚在一起，因为名字里元音位置高度互换！' },
+  { ch: 'e', x: 0.78, y: 0.74, grp: 'vowel', desc: '元音字母：英文名字里最常见的元音之一，位于元音簇核心。' },
+  { ch: 'i', x: 0.66, y: 0.76, grp: 'vowel', desc: '元音字母：紧挨着 a, e, o, u。' },
+  { ch: 'o', x: 0.75, y: 0.60, grp: 'vowel', desc: '元音字母：与 a, u 距离极近。' },
+  { ch: 'u', x: 0.65, y: 0.63, grp: 'vowel', desc: '元音字母：和其余 4 个元音构成紧密簇。' },
+  // Special & outlier chars
+  { ch: '.', x: 0.14, y: 0.84, grp: 'special', desc: '起止特殊符号 "."：语义独一无二（既代表名字开头又代表结束），被远远隔离在左上角！' },
+  { ch: 'q', x: 0.16, y: 0.22, grp: 'outlier', desc: '孤僻辅音 "q"：出现极少且后面几乎只跟 u，被单独甩到左下角！' },
+  { ch: 'g', x: 0.34, y: 0.34, grp: 'cons', desc: '辅音字母，与其他常见辅音分布在中间区域。' },
+  // Common consonants clustered in center/right-bottom
+  { ch: 'b', x: 0.44, y: 0.48, grp: 'cons', desc: '辅音字母，位于辅音主群。' },
+  { ch: 'c', x: 0.48, y: 0.56, grp: 'cons', desc: '辅音字母，位于辅音主群。' },
+  { ch: 'd', x: 0.42, y: 0.40, grp: 'cons', desc: '辅音字母，位于辅音主群。' },
+  { ch: 'f', x: 0.36, y: 0.52, grp: 'cons', desc: '辅音字母，位于辅音主群。' },
+  { ch: 'h', x: 0.55, y: 0.46, grp: 'cons', desc: '辅音字母，常跟在 c, s, t 后面。' },
+  { ch: 'j', x: 0.31, y: 0.60, grp: 'cons', desc: '辅音字母，常出现在名字开头。' },
+  { ch: 'k', x: 0.47, y: 0.33, grp: 'cons', desc: '辅音字母，位于辅音主群。' },
+  { ch: 'l', x: 0.58, y: 0.36, grp: 'cons', desc: '流音辅音，常在名字中后段出现。' },
+  { ch: 'm', x: 0.52, y: 0.28, grp: 'cons', desc: '鼻音辅音，与 n 挨得很近！' },
+  { ch: 'n', x: 0.56, y: 0.25, grp: 'cons', desc: '鼻音辅音，与 m 挨得很近！' },
+  { ch: 'p', x: 0.39, y: 0.58, grp: 'cons', desc: '爆破辅音，位于辅音主群。' },
+  { ch: 'r', x: 0.61, y: 0.42, grp: 'cons', desc: '流音辅音，靠近 l 和元音区。' },
+  { ch: 's', x: 0.50, y: 0.62, grp: 'cons', desc: '高频辅音，靠近中间区域。' },
+  { ch: 't', x: 0.45, y: 0.64, grp: 'cons', desc: '高频辅音，位于辅音主群。' },
+  { ch: 'v', x: 0.34, y: 0.44, grp: 'cons', desc: '辅音字母，位于辅音主群。' },
+  { ch: 'w', x: 0.29, y: 0.49, grp: 'cons', desc: '辅音字母，偏向边缘。' },
+  { ch: 'x', x: 0.25, y: 0.30, grp: 'outlier', desc: '生僻辅音 "x"，偏离主辅音群。' },
+  { ch: 'y', x: 0.68, y: 0.52, grp: 'cons', desc: '半元音 "y"：正好夹在辅音和元音簇之间！（模型自己悟出的语言学规律！）' },
+  { ch: 'z', x: 0.27, y: 0.38, grp: 'cons', desc: '低频辅音，偏向边缘。' }
+];
+
+let highlightVowels = true;
+let selectedCh = 'a';
+
+function toggleVowels() {
+  highlightVowels = !highlightVowels;
+  document.getElementById('btn-vowels').className = highlightVowels ? 'primary' : '';
+  renderEmb();
+}
+function selectChar(c) {
+  selectedCh = c;
+  renderEmb();
+}
+
+function renderEmb() {
+  const W = 760, H = 280, pad = 34;
+  let svg = `
+    <rect x="${pad}" y="14" width="${W-pad*2}" height="${H-34}" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  `;
+  if (highlightVowels) {
+    // Draw dashed circle around vowel cluster
+    const vx = pad + 0.715 * (W - pad * 2);
+    const vy = 14 + (1 - 0.685) * (H - 34);
+    svg += `
+      <ellipse cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" rx="76" ry="44" fill="#ecfdf5" stroke="#059669" stroke-width="2" stroke-dasharray="5 4" opacity="0.85"/>
+      <text x="${vx.toFixed(1)}" y="${(vy - 48).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#047857">元音自动聚成一团！</text>
+    `;
+  }
+
+  for (const p of embPoints) {
+    const px = pad + p.x * (W - pad * 2);
+    const py = 14 + (1 - p.y) * (H - 34);
+    const isSel = p.ch === selectedCh;
+    let fill = '#0284c7';
+    if (p.grp === 'vowel' && highlightVowels) fill = '#059669';
+    if (p.grp === 'special' || p.grp === 'outlier') fill = '#e11d48';
+
+    svg += `
+      <g style="cursor:pointer" onclick="selectChar('${p.ch}')">
+        <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${isSel ? 17 : 13}" fill="${fill}" stroke="${isSel ? '#0f172a' : '#fff'}" stroke-width="${isSel ? 2.5 : 1.5}" opacity="0.92"/>
+        <text x="${px.toFixed(1)}" y="${(py + 4).toFixed(1)}" text-anchor="middle" font-size="12.5" font-family="monospace" font-weight="700" fill="#fff">${p.ch}</text>
+      </g>
+    `;
+  }
+
+  document.getElementById('emb-svg').innerHTML = svg;
+  const info = embPoints.find(p => p.ch === selectedCh);
+  document.getElementById('emb-info').innerHTML = `
+    当前选中字符：<span class="tag-sky" style="font-family:monospace;">'${info.ch}'</span> — ${info.desc}（点击图上任意字母试试看，特别留意半元音 <code class="mono">'y'</code> 的位置！）
+  `;
+}
+renderEmb();
+
+/* Sidebar active link highlight */
+const sections = document.querySelectorAll('section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+
+</div>
