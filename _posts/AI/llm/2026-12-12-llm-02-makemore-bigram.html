@@ -85,8 +85,9 @@ permalink: /llm-02-makemore-bigram/
     }
 
     .series-nav {
-      display: flex;
-      gap: 6px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
       margin-bottom: 14px;
       padding-bottom: 12px;
       border-bottom: 1px solid var(--border);
@@ -552,13 +553,13 @@ permalink: /llm-02-makemore-bigram/
   <aside class="sidebar">
     <div class="series-nav">
       <a href="/llm-course/" title="返回 LLM 课程目录">目录</a>
-      <a href="/llm-01-micrograd/" class="">1</a>
+      <a href="/llm-01-micrograd/">1</a>
       <a href="/llm-02-makemore-bigram/" class="current">2</a>
-      <a href="/llm-03-makemore-batchnorm/" class="">3</a>
-      <a href="/llm-04-backprop-ninja/" class="">4</a>
-      <a href="/llm-05-wavenet/" class="">5</a>
-      <a href="/llm-06-gpt/" class="">6</a>
-      <a href="/llm-07-tokenizer/" class="">7</a>
+      <a href="/llm-03-makemore-batchnorm/">3</a>
+      <a href="/llm-04-backprop-ninja/">4</a>
+      <a href="/llm-05-wavenet/">5</a>
+      <a href="/llm-06-gpt/">6</a>
+      <a href="/llm-07-tokenizer/">7</a>
     </div>
     <div class="sidebar-title">第 2 课复习目录</div>
     <ul class="toc">
@@ -593,6 +594,7 @@ permalink: /llm-02-makemore-bigram/
         全课最精彩的地方在于：<b>先用“小学数数”做一遍，再用“神经网络”做一遍，最后证明两者算出了完全一模一样的结果！</b>
       </p>
       <div class="hero-links">
+        <a href="https://www.youtube.com/watch?v=PaCmpygFfXo" target="_blank">YouTube 原视频 (2h) ↗</a>
         <a href="https://github.com/karpathy/nn-zero-to-hero/blob/master/lectures/makemore/makemore_part1_bigrams.ipynb" target="_blank">课程 Notebook 源码 ↗</a>
         <a href="https://github.com/karpathy/makemore" target="_blank">GitHub: karpathy/makemore ↗</a>
       </div>
@@ -753,6 +755,12 @@ P /= P.sum(<span class="num">1</span>, keepdim=<span class="kw">True</span>)   <
         </div>
       </div>
 
+      <div class="callout info" style="margin-top:10px;">
+        <strong>📌 牢记 PyTorch 广播 2 条铁律 + <code class="mono">andrejq</code> 平滑彩蛋：</strong><br/>
+        • <b>广播规则</b>：① 两个张量从<b>最右边</b>开始对齐维度；② 每一维必须相等、或其中一个是 <code class="mono">1</code>、或某一维不存在。另外写 <code class="mono">P /= ...</code> 是原地修改（in-place），比 <code class="mono">P = P / ...</code> 更省内存。<br/>
+        • <b>为什么必须 <code class="mono">N + 1</code> 平滑？</b> 视频里 Karpathy 测试名字 <code class="mono">"andrejq"</code> 时，因为 <code class="mono">j → q</code> 在 32,033 个名字里出现 <b>0 次</b>，算出的 <code class="mono">-log(0) = +∞</code> 直接炸掉！给所有格子加 1 就能杜绝 0 概率！
+      </div>
+
       <h3>🎲 如何用概率表 <code class="mono">P</code> 生成新名字？（抽样 Sampling）</h3>
       <p>
         从起点 <code class="mono">ix = 0</code>（即 <code class="mono">.</code>）出发：查 <code class="mono">P[ix]</code> 这一行的 27 个概率 → 用 <code class="mono">torch.multinomial</code> 像转轮盘一样按概率随机抽一个下一个字符 → 把抽到的字符作为新的 <code class="mono">ix</code> 继续查表 → 直到抽到 <code class="mono">0</code>（<code class="mono">.</code>）就结束！
@@ -908,8 +916,8 @@ P /= P.sum(<span class="num">1</span>, keepdim=<span class="kw">True</span>)   <
 
       <h3>完整 PyTorch 训练代码（不到 15 行！）</h3>
 <pre><span class="kw">for</span> k <span class="kw">in</span> range(<span class="num">100</span>):
-    <span class="cm"># 1. 前向传播 (Forward)</span>
-    xenc = F.one_hot(xs, num_classes=<span class="num">27</span>).float()     <span class="cm"># 输入转 One-Hot</span>
+    <span class="cm"># 1. 前向传播 (Forward) — 注意 one_hot 默认是 int64，必须 .float() 才能和 W 相乘！</span>
+    xenc = F.one_hot(xs, num_classes=<span class="num">27</span>).float()     <span class="cm"># 输入转 One-Hot (228146, 27)</span>
     logits = xenc @ W                                <span class="cm"># 查表取出对应行 (log-counts)</span>
     counts = logits.exp()                            <span class="cm"># Softmax 第一步：变正数</span>
     probs = counts / counts.sum(<span class="num">1</span>, keepdims=<span class="kw">True</span>)    <span class="cm"># Softmax 第二步：归一化</span>
