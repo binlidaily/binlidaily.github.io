@@ -1,0 +1,731 @@
+---
+layout: post
+title: "State of GPT：从“预训练基座”到 ChatGPT，以及如何真正用好大模型！"
+subtitle: "Neural Networks: Zero to Hero 第 10 课 · 训练 4 阶段、System 1/2 与 Prompt/RAG/微调决策器"
+excerpt: "用一张全景图拆解 Pretraining → SFT → RM → RLHF 四阶段，理解 Token 就是思考时间，掌握 6 大工程法则与落地决策顺序。"
+tags: [LLM, Karpathy, RLHF, SFT, RAG, Prompt]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-10-state-of-gpt/
+---
+<style>
+.content-shell--post:has(#lesson-10) { width: min(1600px, calc(100% - 24px)); }
+#lesson-10 {
+  border-radius: 16px;
+  overflow: visible;
+  
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --accent: #1e40af;      /* Keynote Royal Navy theme for Lecture 10 */
+      --accent-bg: #eff6ff;
+      --accent-border: #bfdbfe;
+
+      --fwd: #2563eb;
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --upd: #059669;
+      --upd-bg: #ecfdf5;
+      --upd-border: #a7f3d0;
+
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .series-nav {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--accent-bg); color: var(--accent); }
+    .series-nav a.current { background: var(--accent); color: #fff; }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #2563eb 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(30, 58, 138, 0.22);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      color: #dbeafe;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 27px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #bfdbfe;
+      max-width: 780px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.26); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 { font-size: 21px; margin-bottom: 12px; letter-spacing: -0.01em; }
+    .card h3 { font-size: 16.5px; margin: 20px 0 10px; color: var(--text); }
+    .card p { color: var(--text-muted); margin-bottom: 12px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.info { background: var(--fwd-bg); border-color: var(--fwd); color: #1e3a8a; }
+    .callout.warn { background: var(--warn-bg); border-color: var(--warn); color: #92400e; }
+    .callout.danger { background: var(--bwd-bg); border-color: var(--bwd); color: #881337; }
+    .callout.success { background: var(--upd-bg); border-color: var(--upd); color: #065f46; }
+
+    .tag-fwd { background: var(--fwd-bg); color: var(--fwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--upd-bg); color: var(--upd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-warn { background: var(--warn-bg); color: var(--warn); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mini-card h4 { font-size: 14.5px; margin-bottom: 6px; }
+    .mini-card p { font-size: 13.5px; margin-bottom: 0; }
+
+    .interactive-box {
+      border: 1.5px solid var(--accent-border);
+      background: linear-gradient(180deg, #f5f9ff 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--accent);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: var(--surface-soft); }
+    button.active-btn { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.upd-btn { background: var(--upd); color: #fff; border-color: var(--upd); }
+
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .svg-wrap svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+    .chat-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-soft); font-weight: 700; color: var(--text); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+    summary { font-weight: 600; cursor: pointer; color: var(--text); }
+    details p { margin-top: 10px; margin-bottom: 0; font-size: 14px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
+  }
+}
+</style>
+<div id="lesson-10">
+
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="series-nav" style="flex-wrap:wrap;">
+      <a href="/llm-course/">目录</a>
+      <a href="/llm-01-micrograd/">1</a>
+      <a href="/llm-02-makemore-bigram/">2</a>
+      <a href="/llm-02b-makemore-mlp/">2b</a>
+      <a href="/llm-03-makemore-batchnorm/">3</a>
+      <a href="/llm-04-backprop-ninja/">4</a>
+      <a href="/llm-05-wavenet/">5</a>
+      <a href="/llm-06-gpt/">6</a>
+      <a href="/llm-07-tokenizer/">7</a>
+      <a href="/llm-08-gpt2-124m/">8</a>
+      <a href="/llm-10-state-of-gpt/" class="current">10</a>
+    </div>
+    <div class="sidebar-title">本课复习目录</div>
+    <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
+      <li><a href="#pipeline"><span class="toc-num">1</span>Part 1：训练 ChatGPT 4 阶段</a></li>
+      <li><a href="#base-vs-rlhf"><span class="toc-num">2</span>Base Model vs RLHF 的真相</a></li>
+      <li><a href="#thinking"><span class="toc-num">3</span>互动①：Token 就是“思考时间”</a></li>
+      <li><a href="#prompting"><span class="toc-num">4</span>Part 2：高效驾驭 LLM 6 大法则</a></li>
+      <li><a href="#advisor"><span class="toc-num">5</span>互动②：Prompt / RAG / 微调选型</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">6</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · 第 10 课（Microsoft Build 经典演讲）</div>
+      <h1>State of GPT：从“预训练基座”到 ChatGPT，以及如何真正用好大模型！</h1>
+      <p>
+        前 9 课我们都在写“预训练（Pretraining）”；这篇 Karpathy 在 Microsoft Build 的传奇演讲把视角拉到最高空：
+        <b>上半场</b>讲透把基座模型驯化成 ChatGPT 的 <b>4 大训练阶段（Pretraining → SFT → RM → RLHF）</b>；
+        <b>下半场</b>讲透大模型“心理机制”（System 1 vs System 2）以及 <b>CoT、RAG、工具调用、LoRA 微调</b> 的实战黄金法则！
+      </p>
+      <div class="hero-links">
+        <a href="https://www.youtube.com/watch?v=bZQun8Y4L2A" target="_blank">YouTube 原演讲 (42min) ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频 · 全景收官</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;">约 65 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：大模型训练 4 阶段全景、Base vs RLHF 与 System 1/2 慢思考、6 大提示词工程法则，以及 Prompt / RAG / 微调实战决策顺序。</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson10-state-of-gpt/state-of-gpt-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson10-state-of-gpt/state-of-gpt-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
+
+    <!-- Section 1: The 4 Training Stages -->
+    <section id="pipeline" class="card">
+      <span class="section-tag">Part 1：如何训出 ChatGPT</span>
+      <h2>1. 一张图看懂大模型训练 4 阶段（算力、数据量与目标全对比）</h2>
+      <p>
+        前 9 课我们从零造出来的 GPT，其实只是下面第 1 阶段的<b>基座模型（Base Model）</b>。要变成像 ChatGPT 这样听话好用的 AI 助手，还需要后面 3 个“驯化（对齐）”阶段：
+      </p>
+
+      <div class="svg-wrap" style="margin:12px 0;">
+        <svg viewBox="0 0 880 160" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-n" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e40af"/>
+            </marker>
+          </defs>
+          <!-- 1 -->
+          <rect x="8" y="16" width="194" height="128" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+          <text x="105" y="42" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d4ed8">① Pretraining 预训练</text>
+          <text x="105" y="64" text-anchor="middle" font-size="11.5" fill="#1e3a8a">🔥 占 99% 算力与成本</text>
+          <text x="105" y="84" text-anchor="middle" font-size="11.5" fill="#475569">万亿级互联网文本（杂乱）</text>
+          <text x="105" y="104" text-anchor="middle" font-size="11.5" fill="#475569">目标：预测下一个 token</text>
+          <text x="105" y="128" text-anchor="middle" font-size="12" font-weight="700" fill="#2563eb">产出：Base 基座模型</text>
+
+          <line x1="202" y1="80" x2="228" y2="80" stroke="#1e40af" stroke-width="2" marker-end="url(#arr-n)"/>
+
+          <!-- 2 -->
+          <rect x="232" y="16" width="194" height="128" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+          <text x="329" y="42" text-anchor="middle" font-size="13.5" font-weight="700" fill="#6d28d9">② SFT 有监督微调</text>
+          <text x="329" y="64" text-anchor="middle" font-size="11.5" fill="#5b21b6">✨ 少量极高质量对话</text>
+          <text x="329" y="84" text-anchor="middle" font-size="11.5" fill="#475569">1万~10万条人工问答对</text>
+          <text x="329" y="104" text-anchor="middle" font-size="11.5" fill="#475569">算法不变，还是预测下字！</text>
+          <text x="329" y="128" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3aed">产出：SFT 助手模型</text>
+
+          <line x1="426" y1="80" x2="452" y2="80" stroke="#1e40af" stroke-width="2" marker-end="url(#arr-n)"/>
+
+          <!-- 3 -->
+          <rect x="456" y="16" width="194" height="128" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+          <text x="553" y="42" text-anchor="middle" font-size="13.5" font-weight="700" fill="#b45309">③ RM 奖励模型</text>
+          <text x="553" y="64" text-anchor="middle" font-size="11.5" fill="#92400e">⚖️ 人类给多个回答排序</text>
+          <text x="553" y="84" text-anchor="middle" font-size="11.5" fill="#475569">“比高低”比“从零写”容易</text>
+          <text x="553" y="104" text-anchor="middle" font-size="11.5" fill="#475569">训练一个“AI 裁判打分器”</text>
+          <text x="553" y="128" text-anchor="middle" font-size="12" font-weight="700" fill="#d97706">产出：Reward Model</text>
+
+          <line x1="650" y1="80" x2="676" y2="80" stroke="#1e40af" stroke-width="2" marker-end="url(#arr-n)"/>
+
+          <!-- 4 -->
+          <rect x="680" y="16" width="192" height="128" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2.2"/>
+          <text x="776" y="42" text-anchor="middle" font-size="13.5" font-weight="700" fill="#047857">④ RLHF 强化学习</text>
+          <text x="776" y="64" text-anchor="middle" font-size="11.5" fill="#065f46">🏆 PPO 按裁判分数奖惩</text>
+          <text x="776" y="84" text-anchor="middle" font-size="11.5" fill="#475569">高分回答加大概率</text>
+          <text x="776" y="104" text-anchor="middle" font-size="11.5" fill="#475569">低分回答压低概率</text>
+          <text x="776" y="128" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">产出：ChatGPT！</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Section 2: Base Model vs RLHF -->
+    <section id="base-vs-rlhf" class="card">
+      <span class="section-tag">核心洞察</span>
+      <h2>2. 基座模型（Base Model）vs RLHF 助手：两个容易被误解的真相</h2>
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="mini-card" style="background:var(--fwd-bg); border-color:var(--fwd-border);">
+          <h4 style="color:#1d4ed8;">📄 真相 ①：Base Model 根本不是助手，只是“文档续写机”</h4>
+          <p style="color:#1e3a8a;">
+            如果你问纯 Base Model：“1 + 1 等于几？”，它可能会顺着互联网网页的规律给你续写：“2 + 2 等于几？3 + 3 等于几？”（因为它以为在续写一份小学试卷！）。
+            不过，只要给它写几个 <b>Few-shot 例子</b> 假装成对话文档，Base Model 也能被“骗”出来干活！
+          </p>
+        </div>
+
+        <div class="mini-card" style="background:var(--warn-bg); border-color:var(--warn-border);">
+          <h4 style="color:#b45309;">🎭 真相 ②：RLHF 更好用，但牺牲了“多样性（熵塌缩）”</h4>
+          <p style="color:#92400e;">
+            RLHF 像把模型送进礼仪培训班：回答更工整、更符合人类偏好，但也<b>变保守、变死板了</b>！
+            例如让 Base Model 随便说一个数，分布很广；让 RLHF 模型说一个数，它几乎总挑那几个“高分安全答案”。所以做创意生成、采样多样性任务时，Base / SFT 模型有时反而更强！
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Interactive System 1 vs System 2 Thinking -->
+    <section id="thinking" class="card" style="border:2px solid var(--accent-border);">
+      <span class="section-tag">演讲最出圈洞见</span>
+      <h2>3. 互动体验：Token 就是大模型的“思考时间”（System 1 vs System 2）</h2>
+      <p>
+        人类大脑有“直觉快思考（System 1）”和“逻辑慢思考（System 2）”。
+        而 Transformer 每吐出 <b>1 个 token</b>，消耗的神经网络计算量是<b>严格固定</b>的！
+        <b>所以：不要逼大模型在 1 个 token 里一口气憋出复杂答案，而要给它“草稿纸”让它把步骤写出来！</b>
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🧠 对比演示：同一道题，为什么“分步写出来”准确率暴涨？</div>
+          <div class="btn-row">
+            <button id="btn-sys1" onclick="setSys(1)">❌ System 1：逼它直接给结论</button>
+            <button id="btn-sys2" class="upd-btn" onclick="setSys(2)">✅ System 2：给它草稿纸 (CoT)</button>
+          </div>
+        </div>
+
+        <div id="sys-demo" class="chat-box"></div>
+      </div>
+    </section>
+
+    <!-- Section 4: 6 Practical Rules for Using LLMs -->
+    <section id="prompting" class="card">
+      <span class="section-tag">Part 2：实战指南</span>
+      <h2>4. Karpathy 传授的 6 大 LLM 实战提示词与系统工程法则</h2>
+
+      <div class="grid-3" style="margin-top:12px;">
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--fwd);">
+          <h4>1️⃣ 给例子胜过讲大道理</h4>
+          <p>用 <b>Few-shot Prompting</b> 贴 2~3 个高质量输入/输出范例，比写 500 字抽象规则管用得多！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--upd);">
+          <h4>2️⃣ 思维链 + 多路投票 + 反思</h4>
+          <p>用 <b>Chain of Thought</b> 展开草稿纸；重要问题采样多次取多数票（Self-Consistency），或追问一句“请检查上面有没有算错”（Reflection）！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--accent);">
+          <h4>3️⃣ RAG：把闭卷考变成开卷考</h4>
+          <p>模型参数里的记忆是“模糊压缩包”（易产生幻觉）；把相关文档切片检索出来塞进上下文窗口，准确率瞬间飙升！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--warn);">
+          <h4>4️⃣ 工具调用（Tools &amp; Agents）</h4>
+          <p>别逼语言模型心算复杂乘法！教它调用 <b>Python 解释器、计算器、搜索引擎</b>，把不擅长的事外包给确定性工具。</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--purple);">
+          <h4>5️⃣ 明确要求“顶级专家”水准</h4>
+          <p>模型见过互联网上各种菜鸟和大师的回答，默认可能输出平庸平均分。明确提示“你是该领域顶级专家，请给出严谨答案”，能把输出拉向高分区！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--bwd);">
+          <h4>6️⃣ 默认用最强大模型验证</h4>
+          <p>先用最强的闭源模型 + Prompt 跑通业务上限，再考虑用 <b>LoRA 微调</b> 开源小模型来降本提速——<b>别一上来就自己搞 RLHF！</b></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Interactive Stack Advisor -->
+    <section id="advisor" class="card">
+      <span class="section-tag">互动选型</span>
+      <h2>5. 实战决策器：我的业务需求该用 Prompt、RAG 还是微调？</h2>
+      <p>点击下面 4 种最常见的真实开发场景，看 Karpathy 推荐的最佳技术路线：</p>
+
+      <div class="interactive-box">
+        <div class="btn-row" style="margin-bottom:14px;">
+          <button id="adv-0" class="active-btn" onclick="pickAdv(0)">📚 企业内部知识库 / 文档问答</button>
+          <button id="adv-1" onclick="pickAdv(1)">🧮 复杂推理 / 数学 / 写代码</button>
+          <button id="adv-2" onclick="pickAdv(2)">💰 固定格式输出 + 降本低延迟</button>
+          <button id="adv-3" onclick="pickAdv(3)">🌐 查实时新闻 / 股价 / 算账</button>
+        </div>
+        <div id="adv-out" class="chat-box"></div>
+      </div>
+    </section>
+
+    <!-- Section 6: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>6. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习第 10 课时，试着不看答案回答这 4 个问题：</p>
+
+      <details>
+        <summary>Q1：ChatGPT 训练的 4 个阶段分别是什么？哪一步花掉 99% 的算力？</summary>
+        <p>① <b>Pretraining 预训练</b>（花掉 99% 算力，产出 Base Model）→ ② <b>SFT 有监督微调</b> → ③ <b>Reward Modeling 奖励模型</b> → ④ <b>RLHF 强化学习</b>。</p>
+      </details>
+
+      <details>
+        <summary>Q2：既然有了 SFT，为什么还要多此一举做 Reward Model + RLHF？</summary>
+        <p>因为对人类标注员来说，<b>“对比两个回答哪个更好（做裁判）”比“自己从零写一个完美回答（做作者）”容易得多、成本低得多</b>！RLHF 让模型在裁判的引导下突破人类示范的上限。</p>
+      </details>
+
+      <details>
+        <summary>Q3：为什么“Let's think step by step”（思维链）能大幅提高大模型解复杂题的能力？</summary>
+        <p>因为 Transformer 每生成 1 个 token 的计算深度是固定的。直接吐答案相当于只给 1 次前向传播的算力（System 1 直觉）；展开思维链相当于把生成的每个中间 token 当成<b>工作记忆/草稿纸</b>，成倍增加了有效计算量（System 2 慢思考）！</p>
+      </details>
+
+      <details>
+        <summary>Q4：想让大模型准确回答公司最新私有文档，应该优先做 RAG 还是做模型微调（Fine-tuning）？</summary>
+        <p><b>优先做 RAG！</b> 微调擅长教模型“行为风格和格式”，很难精准记住并随时更新具体事实；而 RAG 把最新原文直接塞进上下文窗口，像开卷考试一样准确率高、幻觉低且随时可更新文档！</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   1. System 1 vs System 2 Demo
+   ========================================================= */
+function setSys(mode) {
+  document.getElementById('btn-sys1').className = mode === 1 ? 'active-btn' : '';
+  document.getElementById('btn-sys2').className = mode === 2 ? 'upd-btn' : '';
+
+  if (mode === 1) {
+    document.getElementById('sys-demo').innerHTML = `
+      <div style="margin-bottom:8px;"><b>👤 用户提问：</b>“加州人口是阿拉斯加人口的多少倍？<b>请直接输出一个最终数字，不要写过程。</b>”</div>
+      <div style="background:var(--bwd-bg); border-radius:8px; padding:12px; color:#881337; margin-bottom:10px;">
+        <b>🤖 模型输出（仅 1 次前向算力）：</b> <code class="mono">42</code> ❌（实际约 53 倍，纯靠直觉瞎蒙！）
+      </div>
+      <div style="font-size:13px; color:var(--text-muted);">
+        <b>原因剖析：</b>你逼模型在吐出第一个数字的瞬间，在单次前向传播里同时完成“回忆加州人口 + 回忆阿拉斯加人口 + 做两位数除法”，远远超过了单个 token 的固定计算预算！
+      </div>
+    `;
+  } else {
+    document.getElementById('sys-demo').innerHTML = `
+      <div style="margin-bottom:8px;"><b>👤 用户提问：</b>“加州人口是阿拉斯加人口的多少倍？<b>请一步步写出你的思考过程，最后给出答案。</b>”</div>
+      <div style="background:var(--upd-bg); border-radius:8px; padding:12px; color:#065f46; margin-bottom:10px;">
+        <b>🤖 模型输出（多 token 草稿纸展开）：</b><br/>
+        1. 加州人口大约为 3,900 万（39,000,000）。<br/>
+        2. 阿拉斯加人口大约为 73 万（730,000）。<br/>
+        3. 计算比值：3900 / 73 ≈ <b>53.4 倍</b> ✅！
+      </div>
+      <div style="font-size:13px; color:var(--text-muted);">
+        <b>原因剖析：</b>前面吐出的每一个中间 token 都会重新进入上下文窗口，被后面的自注意力读取！模型把一步算不完的大难题拆成了 3 个轻松的小步骤，这就是 <b>Token = 思考时间</b> 的本质！
+      </div>
+    `;
+  }
+}
+setSys(2);
+
+/* =========================================================
+   2. Interactive LLM Stack Advisor
+   ========================================================= */
+const advData = [
+  {
+    title: '推荐方案：RAG（检索增强生成）+ 强 Prompt',
+    badge: '首选开卷考试',
+    body: '把内部文档切块做向量索引，用户提问时先检索最相关的 3~5 段原文塞进 Prompt 上下文，再要求模型“严格根据上述参考资料回答，不知道就说不知道”。无需训练、随时更新知识、幻觉率最低！'
+  },
+  {
+    title: '推荐方案：Chain of Thought + Self-Consistency + 工具调用',
+    badge: '激发 System 2 慢思考',
+    body: '引导模型分步写出推导过程（给足思考 token），高价值任务可以同时采样 3~5 条思路做多数投票或自我反思检查；遇到精确算术/代码验证，直接让模型写 Python 跑出确定性结果！'
+  },
+  {
+    title: '推荐方案：先用强模型 Prompt 验证 → 再蒸馏 + LoRA 微调小模型',
+    badge: '降本提速黄金路径',
+    body: '先用最强模型配 Few-shot Prompt 攒出一批高质量“输入→规范 JSON 输出”样本，再用这些数据对开源小模型（如 7B/8B）做 <b>LoRA SFT 微调</b>——既保住规范格式，又把推理成本和延迟打下来 10 倍！'
+  },
+  {
+    title: '推荐方案：Tool Use / Function Calling（Agent 架构）',
+    badge: '外包给确定性工具',
+    body: '语言模型是“大脑”不是“计算器/浏览器”。把搜索 API、天气 API、数据库查询、计算器封装成工具函数，让模型决定何时调用、读取工具返回的真实结果再组织语言回答！'
+  }
+];
+
+function pickAdv(idx) {
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('adv-' + i).className = i === idx ? 'active-btn' : '';
+  }
+  const d = advData[idx];
+  document.getElementById('adv-out').innerHTML = `
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+      <span class="tag-upd">${d.badge}</span>
+      <b style="font-size:15px; color:var(--text);">${d.title}</b>
+    </div>
+    <div style="color:var(--text-muted);">${d.body}</div>
+  `;
+}
+pickAdv(0);
+
+/* Sidebar active link highlight */
+const sections = document.querySelectorAll('section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+
+</div>
