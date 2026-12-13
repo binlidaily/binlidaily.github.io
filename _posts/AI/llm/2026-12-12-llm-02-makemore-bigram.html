@@ -1,0 +1,1352 @@
+---
+layout: post
+title: "Makemore Part 1：从“数数查表”到你的第一个神经网络语言模型"
+subtitle: "Neural Networks: Zero to Hero 第 2 课 · Bigram、NLL 与 Softmax 交互笔记"
+excerpt: "用统计查表与单层神经网络两条路线实现 Bigram 语言模型，亲眼看梯度下降如何自动长成统计概率表。"
+tags: [LLM, Karpathy, makemore, Bigram, Softmax]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-02-makemore-bigram/
+---
+<style>
+.content-shell--post:has(#lesson-02) { width: min(1600px, calc(100% - 24px)); }
+#lesson-02 {
+  border-radius: 16px;
+  overflow: visible;
+  
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --fwd: #2563eb;
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --upd: #059669;
+      --upd-bg: #ecfdf5;
+      --upd-border: #a7f3d0;
+
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .series-nav {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      flex: 1;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 6px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--fwd-bg); color: var(--fwd); }
+    .series-nav a.current { background: var(--purple); color: #fff; }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--purple-bg);
+      color: var(--purple);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--purple);
+      color: #fff;
+    }
+
+    .legend-box {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-left: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #6d28d9 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(30, 27, 75, 0.16);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #e9d5ff;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 28px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #ddd6fe;
+      max-width: 740px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.24); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--purple);
+      background: var(--purple-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 {
+      font-size: 21px;
+      margin-bottom: 12px;
+      letter-spacing: -0.01em;
+    }
+
+    .card h3 {
+      font-size: 16.5px;
+      margin: 20px 0 10px;
+      color: var(--text);
+    }
+
+    .card p {
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.info { background: var(--fwd-bg); border-color: var(--fwd); color: #1e3a8a; }
+    .callout.purple { background: var(--purple-bg); border-color: var(--purple); color: #4c1d95; }
+    .callout.warn { background: var(--warn-bg); border-color: var(--warn); color: #92400e; }
+    .callout.danger { background: var(--bwd-bg); border-color: var(--bwd); color: #881337; }
+    .callout.success { background: var(--upd-bg); border-color: var(--upd); color: #065f46; }
+
+    .tag-fwd { background: var(--fwd-bg); color: var(--fwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--upd-bg); color: var(--upd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-pur { background: var(--purple-bg); color: var(--purple); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mini-card h4 { font-size: 14.5px; margin-bottom: 6px; }
+    .mini-card p { font-size: 13.5px; margin-bottom: 0; }
+
+    .formula-box {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 18px 22px;
+      margin: 14px 0;
+      text-align: center;
+      font-size: 17px;
+      font-family: "SF Mono", Menlo, monospace;
+      overflow-x: auto;
+    }
+    .formula-box .hl-fwd { color: #60a5fa; font-weight: 700; }
+    .formula-box .hl-bwd { color: #fb7185; font-weight: 700; }
+    .formula-box .hl-upd { color: #34d399; font-weight: 700; }
+    .formula-box .hl-warn { color: #fbbf24; font-weight: 700; }
+    .formula-box .hl-pur { color: #c084fc; font-weight: 700; }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .cm { color: #64748b; font-style: italic; }
+    .num { color: #fbbf24; }
+    .str { color: #34d399; }
+
+    .interactive-box {
+      border: 1.5px solid var(--purple-border);
+      background: linear-gradient(180deg, #faf8ff 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--purple);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: var(--surface-soft); }
+    button:active { transform: translateY(1px); }
+    button.primary { background: var(--purple); color: #fff; border-color: var(--purple); }
+    button.primary:hover { background: #6d28d9; }
+    button.upd-btn { background: var(--upd); color: #fff; border-color: var(--upd); }
+    button.upd-btn:hover { background: #047857; }
+    button.fwd-btn { background: var(--fwd); color: #fff; border-color: var(--fwd); }
+    button.fwd-btn:hover { background: #1d4ed8; }
+
+    input[type="text"] {
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 15px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      outline: none;
+      width: 200px;
+    }
+    input[type="text"]:focus { border-color: var(--purple); }
+
+    input[type="range"] { width: 100%; accent-color: var(--purple); }
+
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .svg-wrap svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: var(--surface-soft); font-weight: 700; color: var(--text); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+
+    /* Token chips */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .pair-chip {
+      background: #fff;
+      border: 1.5px solid var(--purple-border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 13.5px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .pair-chip .idx { font-size: 11px; color: var(--text-light); }
+
+    /* Name chips */
+    .name-pill {
+      display: inline-block;
+      background: var(--fwd-bg);
+      color: var(--fwd);
+      border: 1px solid var(--fwd-border);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-family: "SF Mono", Menlo, monospace;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    /* Heatmap Table */
+    .hm-table {
+      border-collapse: collapse;
+      width: 100%;
+      table-layout: fixed;
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 12px;
+    }
+    .hm-table th, .hm-table td {
+      text-align: center;
+      padding: 7px 2px;
+      border: 1px solid #e2e8f0;
+    }
+    .hm-table th {
+      background: var(--surface-soft);
+      font-weight: 700;
+    }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .stat-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+    .stat-label { font-size: 11.5px; color: var(--text-light); }
+    .stat-val { font-size: 17px; font-weight: 800; font-family: "SF Mono", Menlo, monospace; margin-top: 2px; }
+
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+    summary { font-weight: 600; cursor: pointer; color: var(--text); }
+    details p { margin-top: 10px; margin-bottom: 0; font-size: 14px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-4, .stat-strip { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
+  }
+}
+</style>
+<div id="lesson-02">
+
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="series-nav">
+      <a href="/llm-course/" title="返回 LLM 课程目录">目录</a>
+      <a href="/llm-01-micrograd/" class="">第1课</a>
+      <a href="/llm-02-makemore-bigram/" class="current">第2课</a>
+      <a href="/llm-03-makemore-batchnorm/" class="">第3课</a>
+    </div>
+    <div class="sidebar-title">第 2 课复习目录</div>
+    <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
+      <li><a href="#overview"><span class="toc-num">0</span>课程全貌：两条路殊途同归</a></li>
+      <li><a href="#bigram"><span class="toc-num">1</span>什么是 Bigram？字符拆解</a></li>
+      <li><a href="#counting"><span class="toc-num">2</span>路线 A：统计查表 + 广播避坑</a></li>
+      <li><a href="#nll"><span class="toc-num">3</span>核心指标：NLL 负对数似然</a></li>
+      <li><a href="#neural"><span class="toc-num">4</span>路线 B：神经网络版 Bigram</a></li>
+      <li><a href="#live-compare"><span class="toc-num">5</span>交互实战：看 NN 学出统计表！</a></li>
+      <li><a href="#compare"><span class="toc-num">6</span>为什么最终选神经网络？</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">7</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+
+    <div class="legend-box">
+      <div class="sidebar-title" style="padding:0; margin-bottom:2px;">配色图例</div>
+      <div class="legend-item"><span class="dot" style="background:var(--fwd)"></span><span><b>蓝色</b>：路线 A（统计查表法）</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--purple)"></span><span><b>紫色</b>：路线 B（神经网络法）</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--bwd)"></span><span><b>红色</b>：损失 Loss / NLL</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--upd)"></span><span><b>绿色</b>：概率分布 / 优化结果</span></div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · Lecture 2</div>
+      <h1>Makemore Part 1：从“数数查表”到你的第一个神经网络语言模型</h1>
+      <p>
+        第 2 课正式进入大语言模型（LLM）的大门！Karpathy 用 32,033 个英文名字，带我们实现最简单的字符级语言模型——<b>Bigram（二元模型）</b>。
+        全课最精彩的地方在于：<b>先用“小学数数”做一遍，再用“神经网络”做一遍，最后证明两者算出了完全一模一样的结果！</b>
+      </p>
+      <div class="hero-links">
+        <a href="https://github.com/karpathy/nn-zero-to-hero/blob/master/lectures/makemore/makemore_part1_bigrams.ipynb" target="_blank">课程 Notebook 源码 ↗</a>
+        <a href="https://github.com/karpathy/makemore" target="_blank">GitHub: karpathy/makemore ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#f1f5f9;color:#7c3aed;border:1px solid #e2e8f0;">约 54 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：Bigram 字符对拆分、4 步推导 NLL Loss、One-Hot + W + Softmax，以及为何大模型全用神经网络。</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson02-bigram/bigram-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson02-bigram/bigram-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
+
+    <!-- Section 0: Overview -->
+    <section id="overview" class="card">
+      <span class="section-tag">总览</span>
+      <h2>0. 一张图看懂第 2 课：两条路线，殊途同归！</h2>
+      <p>
+        <b>任务目标（Makemore）</b>：给模型喂 32,033 个真实英文人名（如 <code class="mono">emma, olivia, ava...</code>），让它学会规律，然后<b>“造出更多（make more）”</b>听起来像真名字的新名字。
+      </p>
+
+      <div class="svg-wrap">
+        <svg viewBox="0 0 860 225" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+            </marker>
+            <marker id="arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+            </marker>
+          </defs>
+
+          <!-- Input data -->
+          <rect x="12" y="72" width="130" height="80" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+          <text x="77" y="102" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">32,033 个名字</text>
+          <text x="77" y="122" text-anchor="middle" font-size="11.5" fill="#475569">拆成相邻字符对</text>
+          <text x="77" y="139" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#475569">(.,e) (e,m)...</text>
+
+          <!-- Route A (Top) -->
+          <path d="M 142 95 C 168 95, 168 48, 195 48" fill="none" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arr-b)"/>
+          <rect x="200" y="14" width="205" height="68" rx="11" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+          <text x="302" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">路线 A：统计数数法</text>
+          <text x="302" y="57" text-anchor="middle" font-size="11.5" fill="#334155">统计每对字符出现次数 N</text>
+          <text x="302" y="73" text-anchor="middle" font-size="11.5" fill="#334155">每行除以行和 → 概率表 P</text>
+
+          <line x1="405" y1="48" x2="445" y2="48" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arr-b)"/>
+          <rect x="450" y="18" width="165" height="60" rx="11" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.8"/>
+          <text x="532" y="42" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d4ed8">直接得出最优表</text>
+          <text x="532" y="61" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#334155">Loss ≈ 2.454</text>
+
+          <!-- Route B (Bottom) -->
+          <path d="M 142 130 C 168 130, 168 175, 195 175" fill="none" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arr-p)"/>
+          <rect x="200" y="140" width="205" height="72" rx="11" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+          <text x="302" y="164" text-anchor="middle" font-size="13" font-weight="700" fill="#6d28d9">路线 B：神经网络法</text>
+          <text x="302" y="183" text-anchor="middle" font-size="11.5" fill="#334155">One-Hot × W → Softmax</text>
+          <text x="302" y="199" text-anchor="middle" font-size="11.5" fill="#334155">用梯度下降不断更新 W</text>
+
+          <line x1="405" y1="175" x2="445" y2="175" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arr-p)"/>
+          <rect x="450" y="145" width="165" height="60" rx="11" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.8"/>
+          <text x="532" y="169" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6d28d9">训练出同一张表！</text>
+          <text x="532" y="188" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#334155">Loss ≈ 2.454</text>
+
+          <!-- Merge to Result -->
+          <path d="M 615 48 C 645 48, 645 100, 672 100" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-b)"/>
+          <path d="M 615 175 C 645 175, 645 125, 672 125" fill="none" stroke="#7c3aed" stroke-width="2" marker-end="url(#arr-p)"/>
+
+          <rect x="678" y="68" width="170" height="88" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+          <text x="763" y="95" text-anchor="middle" font-size="13.5" font-weight="700" fill="#047857">结果完全一致！</text>
+          <text x="763" y="116" text-anchor="middle" font-size="11.5" fill="#065f46">27×27 概率矩阵相同</text>
+          <text x="763" y="135" text-anchor="middle" font-size="11.5" fill="#065f46">都能抽样生成新名字</text>
+        </svg>
+      </div>
+
+      <div class="callout purple">
+        <strong>为什么要“脱裤子放屁”用神经网络去学一张数数就能算出来的表？</strong><br/>
+        因为 Bigram 只看前 <b>1</b> 个字母（表格大小 27×27 = 729，还能数得过来）。但如果想看前 <b>10</b> 个字母，表格大小就会暴涨到 <b>27¹⁰ ≈ 205 万亿</b>，根本没法数！
+        而神经网络框架可以轻松扩展到看前 10 个、1000 个甚至 100 万个 token（这就是 GPT 的起点）！
+      </div>
+    </section>
+
+    <!-- Section 1: Bigram & Tokenization -->
+    <section id="bigram" class="card">
+      <span class="section-tag">第一步：数据准备</span>
+      <h2>1. 什么是 Bigram？字符怎么变成训练样本？</h2>
+      <p>
+        <b>Bigram（二元语言模型）</b>是一个“健忘症”模型：它在预测下一个字符时，<b>只看当前这 1 个字符，完全不管更早之前的字符</b>。
+      </p>
+      <p>
+        为了让模型知道“一个名字什么时候开始、什么时候结束”，Karpathy 引入了一个特殊字符 <code class="mono">.</code>（编号 <code class="mono">0</code>），加上 26 个小写英文字母 <code class="mono">a~z</code>（编号 <code class="mono">1~26</code>），词表总共 <b>27 个字符</b>：
+      </p>
+
+      <div class="callout info">
+        <strong>为什么只用 1 个特殊符号 <code class="mono">.</code>，而不用 <code class="mono">&lt;S&gt;</code> 和 <code class="mono">&lt;E&gt;</code> 两个？</strong><br/>
+        如果用两个符号，表格会变成 28×28，但“任何字符都不可能出现在 <code class="mono">&lt;E&gt;</code> 后面”、“<code class="mono">&lt;S&gt;</code> 不可能出现在任何字符后面”，会白白多出一整行和一整列全是 0 的废格子。合并成一个 <code class="mono">.</code>，既表示开头又表示结尾，表格干干净净变成 <b>27×27</b>！
+      </div>
+
+      <!-- Interactive Name Splitter -->
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">✂️ 互动实验：输入任意英文名字，看它如何拆成 Bigram 样本</div>
+          <span class="badge-live">词表大小 = 27</span>
+        </div>
+        <div class="btn-row">
+          <input type="text" id="name-input" value="emma" maxlength="14" placeholder="输入英文小写..." />
+          <button onclick="setName('emma')">emma</button>
+          <button onclick="setName('olivia')">olivia</button>
+          <button onclick="setName('isabella')">isabella</button>
+          <button onclick="setName('karpathy')">karpathy</button>
+        </div>
+        <div id="bigram-output" class="chip-row"></div>
+      </div>
+    </section>
+
+    <!-- Section 2: Counting Approach + Broadcasting -->
+    <section id="counting" class="card">
+      <span class="section-tag">第二步：路线 A（统计查表）</span>
+      <h2>2. 统计查表法：数数 → 归一化 → 抽样生成名字</h2>
+      <p>
+        路线 A 非常直白：建一个 <b>27×27 的计数矩阵 <code class="mono">N</code></b>，遍历所有名字的字符对 <code class="mono">(ch1, ch2)</code>，每次遇到就在格子 <code class="mono">N[i, j] += 1</code>。
+        数完之后，把每一行除以这一行的总和，就变成了<b>概率分布矩阵 <code class="mono">P</code></b>（每一行加起来等于 1.0）。
+      </p>
+
+<pre><span class="cm"># 1. 模型平滑 (+1)，防止出现 0 概率导致 log(0) = -inf</span>
+P = (N + <span class="num">1</span>).float()
+
+<span class="cm"># 2. 按行归一化：每一行除以它自己的总和（注意 keepdim=True！）</span>
+P /= P.sum(<span class="num">1</span>, keepdim=<span class="kw">True</span>)   <span class="cm"># (27, 27) / (27, 1) ✅</span></pre>
+
+      <h3>🚨 Karpathy 重点警告：PyTorch 广播机制（Broadcasting）的隐蔽大坑！</h3>
+      <p>
+        写 <code class="mono">P.sum(1, keepdim=True)</code> 时，如果不小心漏写了 <code class="mono">keepdim=True</code>，代码<b>不会报错</b>，但算出来的概率矩阵是<b>完全错的</b>！看图就懂为什么：
+      </p>
+
+      <div class="grid-2" style="margin:12px 0;">
+        <div class="mini-card" style="background:var(--upd-bg); border-color:var(--upd-border);">
+          <h4 style="color:#065f46;">✅ 正确：<code class="mono">keepdim=True</code></h4>
+          <p style="color:#065f46; font-family:monospace; font-size:13px; margin-bottom:6px;">
+            P &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: (27, 27)<br/>
+            P.sum(1, True): (27, &nbsp;1) ← 复制 27 列
+          </p>
+          <p style="color:#065f46;">每一行都除以<b>这一行的和</b>，最终<b>每行之和 = 1.0</b>！</p>
+        </div>
+
+        <div class="mini-card" style="background:var(--bwd-bg); border-color:var(--bwd-border);">
+          <h4 style="color:#881337;">❌ 踩坑：漏写 <code class="mono">keepdim=True</code></h4>
+          <p style="color:#881337; font-family:monospace; font-size:13px; margin-bottom:6px;">
+            P &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: (27, 27)<br/>
+            P.sum(1): ( &nbsp;&nbsp; 27) → 自动右对齐变成 (1, 27)！
+          </p>
+          <p style="color:#881337;">结果变成把行和复制成 27 行，<b>按列去除了</b>！每行之和乱七八糟，而且程序静默不报错！</p>
+        </div>
+      </div>
+
+      <h3>🎲 如何用概率表 <code class="mono">P</code> 生成新名字？（抽样 Sampling）</h3>
+      <p>
+        从起点 <code class="mono">ix = 0</code>（即 <code class="mono">.</code>）出发：查 <code class="mono">P[ix]</code> 这一行的 27 个概率 → 用 <code class="mono">torch.multinomial</code> 像转轮盘一样按概率随机抽一个下一个字符 → 把抽到的字符作为新的 <code class="mono">ix</code> 继续查表 → 直到抽到 <code class="mono">0</code>（<code class="mono">.</code>）就结束！
+      </p>
+
+      <!-- Interactive Name Generator -->
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🎲 互动体验：用 Bigram 概率表现场“造名字”</div>
+          <button class="fwd-btn" onclick="generateBigramNames()">生成 6 个新名字</button>
+        </div>
+        <div id="gen-names" class="chip-row" style="margin-top:0; margin-bottom:10px;"></div>
+        <div id="gen-trace" style="font-size:13px; color:var(--text-muted); background:#fff; padding:10px 12px; border-radius:8px; border:1px solid var(--border);"></div>
+      </div>
+    </section>
+
+    <!-- Section 3: Negative Log-Likelihood (NLL) -->
+    <section id="nll" class="card" style="border:2px solid var(--bwd-border);">
+      <span class="section-tag" style="background:var(--bwd-bg); color:var(--bwd);">第三步：核心损失函数</span>
+      <h2>3. 怎么给语言模型打分？—— 4 步推导 NLL（负对数似然）</h2>
+      <p>
+        怎么用<b>一个数字</b>衡量模型好不好？如果模型给真实名字里每个正确字符的预测概率都很高（比如 0.8、0.9），模型就好；如果预测概率很低（比如 0.01），模型就差。
+      </p>
+
+      <div class="grid-4" style="margin:14px 0;">
+        <div class="mini-card">
+          <h4>① 似然 Likelihood</h4>
+          <p>把所有样本的预测概率<b>连乘</b>：<code class="mono">P₁ × P₂ × ... × Pₙ</code>。越大越好，但连乘几万个小数会直接变成 0（下溢）。</p>
+        </div>
+        <div class="mini-card">
+          <h4>② 对数似然 Log-L</h4>
+          <p>取 <code class="mono">log</code>，<b>乘法变加法</b>：<code class="mono">Σ log(Pᵢ)</code>！数值永远 ≤ 0（越接近 0 越好）。</p>
+        </div>
+        <div class="mini-card" style="background:var(--bwd-bg); border-color:var(--bwd-border);">
+          <h4 style="color:#881337;">③ 负对数似然 NLL</h4>
+          <p style="color:#881337;">前面加个<b>负号</b>：<code class="mono">-Σ log(Pᵢ)</code>。变成正数，<b>越小越好</b>（完美=0）！</p>
+        </div>
+        <div class="mini-card" style="background:var(--upd-bg); border-color:var(--upd-border);">
+          <h4 style="color:#065f46;">④ 平均 NLL (Loss)</h4>
+          <p style="color:#065f46;">除以样本数 <code class="mono">n</code>，方便不同数据集对比。这就是 <b>Cross-Entropy 交叉熵损失</b>！</p>
+        </div>
+      </div>
+
+      <div class="formula-box">
+        <span class="hl-bwd">Loss (平均 NLL)</span> = <span class="hl-warn">− (1 / n)</span> × Σ <span class="hl-fwd">log( P(正确字符) )</span>
+      </div>
+
+      <!-- Interactive -log(p) explorer -->
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">📉 互动理解：预测概率 p 和损失 -log(p) 的关系</div>
+          <span class="badge-live" style="background:var(--bwd)">随机乱猜 (1/27 ≈ 3.7%) → Loss = 3.296</span>
+        </div>
+        <div class="grid-2" style="align-items:center;">
+          <div>
+            <label style="display:flex; justify-content:space-between; font-size:14px; font-weight:700; margin-bottom:8px;">
+              <span>模型给“正确字符”分配的概率 p：</span>
+              <span id="p-val-lbl" class="mono" style="color:var(--fwd)">0.25</span>
+            </label>
+            <input type="range" id="p-slider" min="0.01" max="1.00" step="0.01" value="0.25" />
+            <div id="nll-readout" style="margin-top:12px; background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px; font-size:14px;"></div>
+          </div>
+          <div class="svg-wrap" style="padding:8px;">
+            <svg id="nll-svg" viewBox="0 0 360 170" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Neural Network Approach -->
+    <section id="neural" class="card" style="border:2px solid var(--purple-border);">
+      <span class="section-tag">第四步：路线 B（神经网络）</span>
+      <h2>4. 用神经网络重写 Bigram：One-Hot、Logits、Softmax 全打通！</h2>
+      <p>
+        现在我们忘掉“数数”，把同一个问题交给一个<b>只有 1 层的极简神经网络</b>（没有任何隐藏层、没有偏置，只有一个 <code class="mono">27×27</code> 的权重矩阵 <code class="mono">W</code>）。
+        看懂下面这条前向传播流水线，你就彻底看懂了分类神经网络和 LLM 输出层的核心！
+      </p>
+
+      <div class="svg-wrap" style="margin:12px 0;">
+        <svg viewBox="0 0 880 155" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+          </defs>
+          <!-- Box 1 -->
+          <rect x="8" y="24" width="135" height="96" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+          <text x="75" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">① 输入索引 x</text>
+          <text x="75" y="70" text-anchor="middle" font-size="12" font-family="monospace" fill="#334155">如 'e' → 5</text>
+          <text x="75" y="92" text-anchor="middle" font-size="11" fill="#64748b">经 One-Hot 变成</text>
+          <text x="75" y="108" text-anchor="middle" font-size="11" font-family="monospace" fill="#7c3aed">[0,0,0,0,0,1,0..]</text>
+
+          <line x1="143" y1="72" x2="168" y2="72" stroke="#64748b" stroke-width="2" marker-end="url(#arr-s)"/>
+
+          <!-- Box 2 -->
+          <rect x="173" y="24" width="150" height="96" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+          <text x="248" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6d28d9">② 乘权重 W</text>
+          <text x="248" y="70" text-anchor="middle" font-size="12" font-family="monospace" fill="#4c1d95">xenc @ W</text>
+          <text x="248" y="92" text-anchor="middle" font-size="11" fill="#6d28d9">等价于直接取出</text>
+          <text x="248" y="108" text-anchor="middle" font-size="11" font-weight="700" fill="#6d28d9">W 的第 5 行！</text>
+
+          <line x1="323" y1="72" x2="348" y2="72" stroke="#64748b" stroke-width="2" marker-end="url(#arr-s)"/>
+
+          <!-- Box 3 -->
+          <rect x="353" y="24" width="155" height="96" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+          <text x="430" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d4ed8">③ Logits → exp()</text>
+          <text x="430" y="70" text-anchor="middle" font-size="12" font-family="monospace" fill="#1e3a8a">counts = logits.exp()</text>
+          <text x="430" y="92" text-anchor="middle" font-size="11" fill="#475569">把任意正负数</text>
+          <text x="430" y="108" text-anchor="middle" font-size="11" fill="#475569">全变成正的“伪计数”</text>
+
+          <line x1="508" y1="72" x2="533" y2="72" stroke="#64748b" stroke-width="2" marker-end="url(#arr-s)"/>
+
+          <!-- Box 4 -->
+          <rect x="538" y="24" width="150" height="96" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.8"/>
+          <text x="613" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#047857">④ 归一化 Softmax</text>
+          <text x="613" y="70" text-anchor="middle" font-size="12" font-family="monospace" fill="#065f46">probs = c / c.sum</text>
+          <text x="613" y="92" text-anchor="middle" font-size="11" fill="#065f46">得到 27 个字符的</text>
+          <text x="613" y="108" text-anchor="middle" font-size="11" fill="#065f46">概率分布（和=1）</text>
+
+          <line x1="688" y1="72" x2="713" y2="72" stroke="#64748b" stroke-width="2" marker-end="url(#arr-s)"/>
+
+          <!-- Box 5 -->
+          <rect x="718" y="24" width="154" height="96" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+          <text x="795" y="48" text-anchor="middle" font-size="12.5" font-weight="700" fill="#be123c">⑤ NLL Loss</text>
+          <text x="795" y="70" text-anchor="middle" font-size="12" font-family="monospace" fill="#881337">-probs[y].log()</text>
+          <text x="795" y="92" text-anchor="middle" font-size="11" fill="#881337">反向传播算 W.grad</text>
+          <text x="795" y="108" text-anchor="middle" font-size="11" font-weight="700" fill="#be123c">W -= lr * W.grad</text>
+
+          <!-- Softmax bracket -->
+          <path d="M 360 128 L 360 138 L 680 138 L 680 128" fill="none" stroke="#059669" stroke-width="1.8"/>
+          <text x="520" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#047857">③ + ④ 合起来就是大名鼎鼎的 Softmax！</text>
+        </svg>
+      </div>
+
+      <h3>💡 三个最容易顿悟的核心概念</h3>
+      <div class="grid-2">
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--purple);">
+          <h4>1. One-Hot × W 到底在干嘛？</h4>
+          <p>One-Hot 向量只有第 <code class="mono">i</code> 个位置是 <code class="mono">1</code>，其余 26 个位置全是 <code class="mono">0</code>。它去乘矩阵 <code class="mono">W</code> 时，其他行全被乘以 0 消掉了，<b>本质上就是“查表取出 W 的第 i 行”</b>！</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--upd);">
+          <h4>2. Softmax 的直觉是什么？</h4>
+          <p>神经网络直接吐出的数（<code class="mono">logits</code>）可正可负，没法当概率用。先取 <code class="mono">exp()</code> 变成全正数（相当于“伪计数”），再除以总和，就变成合法的概率分布。而且每一步都<b>光滑可导</b>，能反向传播！</p>
+        </div>
+      </div>
+
+      <div class="callout warn" style="margin-top:14px;">
+        <strong>3. 神奇的等价关系：L2 正则化 = 统计法的平滑（Smoothing）！</strong><br/>
+        训练时我们往 Loss 里加一项惩罚：<code class="mono">loss = nll + 0.01 * (W**2).mean()</code>。
+        这就像给 <code class="mono">W</code> 里的每个数字绑了一根拉向 <code class="mono">0</code> 的橡皮筋。当 <code class="mono">W</code> 越接近 0，<code class="mono">exp(0) = 1</code>，输出概率就越均匀——这在效果上<b>完全等价于路线 A 里给计数矩阵加平滑常数 <code class="mono">N + k</code></b>！
+      </div>
+
+      <h3>完整 PyTorch 训练代码（不到 15 行！）</h3>
+<pre><span class="kw">for</span> k <span class="kw">in</span> range(<span class="num">100</span>):
+    <span class="cm"># 1. 前向传播 (Forward)</span>
+    xenc = F.one_hot(xs, num_classes=<span class="num">27</span>).float()     <span class="cm"># 输入转 One-Hot</span>
+    logits = xenc @ W                                <span class="cm"># 查表取出对应行 (log-counts)</span>
+    counts = logits.exp()                            <span class="cm"># Softmax 第一步：变正数</span>
+    probs = counts / counts.sum(<span class="num">1</span>, keepdims=<span class="kw">True</span>)    <span class="cm"># Softmax 第二步：归一化</span>
+
+    <span class="cm"># 2. 计算平均 NLL 损失 + L2 正则化</span>
+    loss = -probs[torch.arange(num), ys].log().mean() + <span class="num">0.01</span> * (W**<span class="num">2</span>).mean()
+
+    <span class="cm"># 3. 梯度清零 + 反向传播 (Backward)</span>
+    W.grad = <span class="kw">None</span>          <span class="cm"># PyTorch 中比置 0 更高效的清零写法</span>
+    loss.backward()
+
+    <span class="cm"># 4. 更新参数 (Update)</span>
+    W.data += -<span class="num">50</span> * W.grad  <span class="cm"># 这里因为是单层简单模型，可以用很大的学习率 50</span></pre>
+    </section>
+
+    <!-- Section 5: Live Side-by-Side Comparison Simulator -->
+    <section id="live-compare" class="card">
+      <span class="section-tag">第五步：眼见为实</span>
+      <h2>5. 交互实战：亲眼看神经网络从随机乱猜“长成”统计概率表！</h2>
+      <p>
+        为了让你一眼看清整个矩阵的变化，我们用 6 个高频字符 <code class="mono">['.', 'a', 'e', 'm', 'n', 'o']</code> 和一组迷你名字数据集（<code class="mono">emma, anna, mona, mena, nama, amon, emon, nana, oma, ena</code>）。
+        左边是<b>路线 A 直接数出来的最优概率表</b>；右边是<b>路线 B 神经网络的实时 <code class="mono">Softmax(W)</code></b>。点按钮训练它，看右边如何一点点变成左边！
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🔬 路线 A vs 路线 B 实时收敛对比</div>
+          <div class="btn-row">
+            <label style="font-size:13px; font-weight:600;">学习率 lr：
+              <select id="nn-lr" style="padding:5px 8px; border-radius:6px; border:1px solid var(--border); font-family:monospace;">
+                <option value="1">1.0 (慢)</option>
+                <option value="5" selected>5.0 (适中)</option>
+                <option value="15">15.0 (飞快)</option>
+              </select>
+            </label>
+            <label style="font-size:13px; font-weight:600;">L2 正则化：
+              <select id="nn-reg" style="padding:5px 8px; border-radius:6px; border:1px solid var(--border); font-family:monospace;">
+                <option value="0" selected>0.00 (无平滑)</option>
+                <option value="0.05">0.05 (轻度平滑)</option>
+                <option value="0.3">0.30 (强平滑/趋向均匀)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-bottom:12px;">
+          <button class="upd-btn" onclick="trainNN(1)">▶ 训练 1 步</button>
+          <button class="primary" onclick="trainNN(20)">⏩ 训练 20 步</button>
+          <button class="fwd-btn" onclick="trainNN(100)">🚀 训练 100 步</button>
+          <button onclick="resetNN()">↺ 重置随机权重 W</button>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-box">
+            <div class="stat-label">训练步数</div>
+            <div class="stat-val" id="nn-step">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">路线 A 最优 Loss</div>
+            <div class="stat-val" id="count-loss" style="color:var(--fwd)">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">路线 B 当前 NLL Loss</div>
+            <div class="stat-val" id="nn-loss" style="color:var(--bwd)">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">两张表最大误差</div>
+            <div class="stat-val" id="nn-diff" style="color:var(--upd)">-</div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:12px;">
+          <div style="background:#fff; border:1px solid var(--fwd-border); border-radius:12px; padding:12px;">
+            <div style="font-size:13.5px; font-weight:700; color:var(--fwd); margin-bottom:8px;">
+              📊 路线 A：统计查表法（标准答案）
+            </div>
+            <div id="hm-count"></div>
+          </div>
+          <div style="background:#fff; border:1px solid var(--purple-border); border-radius:12px; padding:12px;">
+            <div style="font-size:13.5px; font-weight:700; color:var(--purple); margin-bottom:8px;">
+              🧠 路线 B：神经网络 Softmax(W)（训练中...）
+            </div>
+            <div id="hm-nn"></div>
+          </div>
+        </div>
+        <p style="font-size:12.5px; color:var(--text-light); margin-top:10px; margin-bottom:0;">
+          💡 试试把 <b>L2 正则化</b> 调到 <code class="mono">0.30</code> 再点“训练 100 步”，你会看到右边的概率表变得比左边更“平均”（颜色更均匀），这就是正则化 = 平滑的直观证明！
+        </p>
+      </div>
+    </section>
+
+    <!-- Section 6: Comparison -->
+    <section id="compare" class="card">
+      <span class="section-tag">第六步：升华总结</span>
+      <h2>6. 路线 A vs 路线 B：为什么现代大模型全用神经网络？</h2>
+      <table>
+        <thead>
+          <tr><th>对比维度</th><th>路线 A：统计查表法</th><th>路线 B：神经网络法</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>核心做法</b></td>
+            <td>数频次 → 除以行和</td>
+            <td>随机初始化 <code class="mono">W</code> → 梯度下降优化 NLL</td>
+          </tr>
+          <tr>
+            <td><b>Bigram（看前 1 字）效果</b></td>
+            <td>直接得到解析最优解（Loss ≈ 2.454）</td>
+            <td>收敛后得到<b>完全一样</b>的解（Loss ≈ 2.454）</td>
+          </tr>
+          <tr>
+            <td><b>防过拟合 / 平滑</b></td>
+            <td>手动加伪计数 <code class="mono">N + k</code></td>
+            <td>Loss 中加 L2 正则化 <code class="mono">λ · (W²).mean()</code></td>
+          </tr>
+          <tr>
+            <td><b>扩展到看前 N 个字</b></td>
+            <td><span class="tag-bwd">彻底崩溃！</span> 表格维度呈指数爆炸（27ᴺ）</td>
+            <td><span class="tag-upd">轻松扩展！</span> 只需把输入变多、网络加深（MLP → RNN → Transformer）</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 7: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>7. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习第 2 课时，先试着自己回答这 4 个问题：</p>
+
+      <details>
+        <summary>Q1：如果模型完全随机乱猜（27 个字符等概率 1/27），它的平均 NLL Loss 是多少？</summary>
+        <p><b>大约 3.296</b>（因为 <code class="mono">-ln(1/27) = ln(27) ≈ 3.2958</code>）。任何训练出来的模型，Loss 至少要比 3.296 低，才说明它真的学到了规律！</p>
+      </details>
+
+      <details>
+        <summary>Q2：为什么 PyTorch 归一化写 P /= P.sum(1, keepdim=True) 时绝对不能省掉 keepdim=True？</summary>
+        <p>省掉后 <code class="mono">P.sum(1)</code> 的形状会从 <code class="mono">(27, 1)</code> 变成 <code class="mono">(27,)</code>。触发广播机制时，PyTorch 会<b>右对齐</b>把它当成 <code class="mono">(1, 27)</code>，导致按列相除而不是按行相除，且程序不会报错！</p>
+      </details>
+
+      <details>
+        <summary>Q3：在单层 Bigram 神经网络里，xenc @ W 算出来的 logits 在物理意义上对应什么？</summary>
+        <p>对应<b>对数计数（log-counts）</b>！所以对它做 <code class="mono">exp()</code> 就能还原成正数的“计数（counts）”，再按行归一化就是概率分布（这两步合起来就是 Softmax）。</p>
+      </details>
+
+      <details>
+        <summary>Q4：为什么往 Loss 里加 0.01 * (W**2).mean() 等价于统计法里的模型平滑（N + k）？</summary>
+        <p>L2 正则化会迫使 <code class="mono">W</code> 中的元素趋近于 0。当 <code class="mono">W = 0</code> 时，<code class="mono">exp(0) = 1</code>，所有字符的预测概率变成完全均匀的 <code class="mono">1/27</code>。正则化系数越大，分布越平滑、越接近均匀分布，与统计法里把平滑常数 <code class="mono">k</code> 调大效果一致。</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   1. Interactive Bigram Name Splitter
+   ========================================================= */
+const alphabet = '.abcdefghijklmnopqrstuvwxyz';
+const stoi = {};
+for (let i = 0; i < alphabet.length; i++) stoi[alphabet[i]] = i;
+
+const nameInput = document.getElementById('name-input');
+function renderBigramSplit() {
+  let raw = nameInput.value.toLowerCase().replace(/[^a-z]/g, '');
+  if (!raw) raw = 'a';
+  const chars = ['.', ...raw.split(''), '.'];
+  const out = document.getElementById('bigram-output');
+  let html = '';
+  for (let i = 0; i < chars.length - 1; i++) {
+    const c1 = chars[i], c2 = chars[i + 1];
+    html += `
+      <div class="pair-chip">
+        <div><b style="color:var(--purple)">'${c1}'</b> → <b style="color:var(--upd)">'${c2}'</b></div>
+        <div class="idx">(${stoi[c1]} → ${stoi[c2]})</div>
+      </div>
+    `;
+  }
+  out.innerHTML = html;
+}
+function setName(w) {
+  nameInput.value = w;
+  renderBigramSplit();
+}
+nameInput.addEventListener('input', renderBigramSplit);
+renderBigramSplit();
+
+
+/* =========================================================
+   2. Interactive Bigram Name Generator (Trained on mini real names)
+   ========================================================= */
+const sampleNames = [
+  'emma','olivia','ava','isabella','sophia','charlotte','mia','amelia','harper','evelyn',
+  'abigail','emily','elizabeth','mila','ella','avery','sofia','camila','aria','scarlett',
+  'victoria','madison','luna','grace','chloe','penelope','layla','riley','zoey','nora',
+  'lily','eleanor','hannah','lillian','addison','aubrey','ellie','stella','natalie','zoe',
+  'leah','hazel','violet','aurora','savannah','audrey','brooklyn','bella','claire','skylar',
+  'liam','noah','william','james','oliver','benjamin','elijah','lucas','mason','logan',
+  'alexander','ethan','jacob','michael','daniel','henry','jackson','sebastian','aiden','matthew',
+  'samuel','david','joseph','carter','owen','wyatt','john','jack','luke','jayden'
+];
+
+// Build 27x27 smoothed probability table
+const N27 = Array.from({ length: 27 }, () => Array(27).fill(1)); // +1 smoothing
+for (const w of sampleNames) {
+  const chs = ['.', ...w.split(''), '.'];
+  for (let i = 0; i < chs.length - 1; i++) {
+    N27[stoi[chs[i]]][stoi[chs[i + 1]]] += 4; // sharpen slightly for realistic demo
+  }
+}
+const P27 = N27.map(row => {
+  const s = row.reduce((a, b) => a + b, 0);
+  return row.map(v => v / s);
+});
+
+function sampleCategorical(probs) {
+  let r = Math.random();
+  let cum = 0;
+  for (let i = 0; i < probs.length; i++) {
+    cum += probs[i];
+    if (r <= cum) return i;
+  }
+  return probs.length - 1;
+}
+
+function generateBigramNames() {
+  const names = [];
+  let trace = '';
+  for (let k = 0; k < 6; k++) {
+    let ix = 0;
+    let out = '';
+    const steps = [];
+    for (let step = 0; step < 12; step++) {
+      const next = sampleCategorical(P27[ix]);
+      if (k === 0) {
+        steps.push(`<code class="mono">${alphabet[ix]}→${alphabet[next]}</code>(${(P27[ix][next]*100).toFixed(1)}%)`);
+      }
+      if (next === 0) break;
+      out += alphabet[next];
+      ix = next;
+    }
+    names.push(out || 'a');
+    if (k === 0) trace = `第 1 个名字 <b>${out || 'a'}</b> 的抽样轨迹：${steps.join(' → ')}`;
+  }
+  document.getElementById('gen-names').innerHTML = names.map(n => `<span class="name-pill">${n}</span>`).join('');
+  document.getElementById('gen-trace').innerHTML = trace + '<br/><span style="color:var(--text-light)">（Bigram 只看前 1 个字母，所以造出的名字有的像真名、有的有点奇怪——这正是后面要用 MLP/Transformer 改进的原因！）</span>';
+}
+generateBigramNames();
+
+
+/* =========================================================
+   3. Interactive -log(p) Explorer
+   ========================================================= */
+const pSlider = document.getElementById('p-slider');
+function renderNLL() {
+  const p = parseFloat(pSlider.value);
+  const nll = -Math.log(p);
+  document.getElementById('p-val-lbl').textContent = p.toFixed(2);
+
+  let mood = '';
+  if (p >= 0.75) mood = '<span class="tag-upd">预测很准！惩罚极小</span>';
+  else if (p >= 0.2) mood = '<span class="tag-fwd">还行，有一定把握</span>';
+  else if (p >= 0.04) mood = '<span class="tag-pur">接近乱猜，损失偏高</span>';
+  else mood = '<span class="tag-bwd">几乎猜错！惩罚暴涨！</span>';
+
+  document.getElementById('nll-readout').innerHTML = `
+    <code class="mono">log(${p.toFixed(2)}) = ${Math.log(p).toFixed(3)}</code><br/>
+    <b>NLL 损失 = <code class="mono">-log(${p.toFixed(2)}) = </code> <span class="tag-bwd" style="font-size:15px;">${nll.toFixed(3)}</span></b> &nbsp; ${mood}
+  `;
+
+  // Draw SVG curve of -log(p) for p in [0.01, 1.0]
+  const W = 360, H = 170, padL = 38, padR = 16, padT = 14, padB = 26;
+  const maxY = 5.0;
+  const toX = x => padL + x * (W - padL - padR);
+  const toY = y => padT + (1 - Math.min(y, maxY) / maxY) * (H - padT - padB);
+
+  const pts = [];
+  for (let x = 0.01; x <= 1.001; x += 0.01) {
+    pts.push(`${toX(x).toFixed(1)},${toY(-Math.log(x)).toFixed(1)}`);
+  }
+  const cx = toX(p).toFixed(1);
+  const cy = toY(nll).toFixed(1);
+
+  document.getElementById('nll-svg').innerHTML = `
+    <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#cbd5e1" stroke-width="1.2"/>
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="${padL-6}" y="${padT+8}" text-anchor="end" font-size="10" fill="#64748b">5.0</text>
+    <text x="${padL-6}" y="${H-padB+3}" text-anchor="end" font-size="10" fill="#64748b">0.0</text>
+    <text x="${toX(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#64748b">p=1.0</text>
+    <text x="${toX(0.5)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#64748b">p=0.5</text>
+    <text x="${padL+10}" y="${H-8}" text-anchor="start" font-size="10" fill="#64748b">p→0</text>
+    <polyline fill="none" stroke="#e11d48" stroke-width="2.5" points="${pts.join(' ')}"/>
+    <line x1="${cx}" y1="${H-padB}" x2="${cx}" y2="${cy}" stroke="#94a3b8" stroke-dasharray="4 3"/>
+    <circle cx="${cx}" cy="${cy}" r="5.5" fill="#2563eb" stroke="#fff" stroke-width="2"/>
+    <text x="${Math.min(parseFloat(cx)+8, W-75)}" y="${Math.max(parseFloat(cy)-8, 22)}" font-size="11" font-weight="700" fill="#1d4ed8">Loss=${nll.toFixed(2)}</text>
+  `;
+}
+pSlider.addEventListener('input', renderNLL);
+renderNLL();
+
+
+/* =========================================================
+   4. Live Route A (Counting) vs Route B (Neural Net) 6x6 Demo
+   ========================================================= */
+const miniVocab = ['.', 'a', 'e', 'm', 'n', 'o'];
+const V = miniVocab.length;
+const mStoi = Object.fromEntries(miniVocab.map((c, i) => [c, i]));
+const miniWords = ['emma', 'anna', 'mona', 'mena', 'nama', 'amon', 'emon', 'nana', 'oma', 'ena', 'emma', 'anna', 'mona'];
+
+// Build training pairs (xs, ys)
+const trainX = [], trainY = [];
+const countMat = Array.from({ length: V }, () => Array(V).fill(0));
+for (const w of miniWords) {
+  const chs = ['.', ...w.split(''), '.'];
+  for (let i = 0; i < chs.length - 1; i++) {
+    const a = mStoi[chs[i]], b = mStoi[chs[i + 1]];
+    trainX.push(a);
+    trainY.push(b);
+    countMat[a][b] += 1;
+  }
+}
+
+// Route A Probability Matrix (exact MLE)
+const PCount = countMat.map(row => {
+  const s = row.reduce((a, b) => a + b, 0);
+  return row.map(v => s > 0 ? v / s : 1 / V);
+});
+
+// Exact Route A Loss
+let exactLoss = 0;
+for (let i = 0; i < trainX.length; i++) {
+  exactLoss += -Math.log(Math.max(PCount[trainX[i]][trainY[i]], 1e-9));
+}
+exactLoss /= trainX.length;
+document.getElementById('count-loss').textContent = exactLoss.toFixed(4);
+
+// Route B Neural Net: 6x6 W matrix
+let W = [];
+let nnStepCount = 0;
+
+function softmaxRow(row) {
+  const maxV = Math.max(...row);
+  const exps = row.map(v => Math.exp(v - maxV));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  return exps.map(e => e / sum);
+}
+
+function getNNProbs() {
+  return W.map(row => softmaxRow(row));
+}
+
+function computeNNLoss(probs) {
+  let loss = 0;
+  for (let i = 0; i < trainX.length; i++) {
+    loss += -Math.log(Math.max(probs[trainX[i]][trainY[i]], 1e-9));
+  }
+  return loss / trainX.length;
+}
+
+function renderHeatmap(containerId, mat, isBlue) {
+  let html = '<table class="hm-table"><thead><tr><th>前\\后</th>';
+  for (const c of miniVocab) html += `<th>${c}</th>`;
+  html += '</tr></thead><tbody>';
+  for (let i = 0; i < V; i++) {
+    html += `<tr><th>${miniVocab[i]}</th>`;
+    for (let j = 0; j < V; j++) {
+      const p = mat[i][j];
+      const alpha = Math.min(0.88, p * 1.15);
+      const bg = isBlue ? `rgba(37, 99, 235, ${alpha.toFixed(2)})` : `rgba(124, 58, 237, ${alpha.toFixed(2)})`;
+      const fg = alpha > 0.45 ? '#fff' : '#0f172a';
+      html += `<td style="background:${bg}; color:${fg}; font-weight:${p > 0.2 ? 700 : 400}">${p.toFixed(2)}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  document.getElementById(containerId).innerHTML = html;
+}
+
+function renderNNUI() {
+  const probs = getNNProbs();
+  const loss = computeNNLoss(probs);
+  let maxDiff = 0;
+  for (let i = 0; i < V; i++) {
+    for (let j = 0; j < V; j++) {
+      maxDiff = Math.max(maxDiff, Math.abs(probs[i][j] - PCount[i][j]));
+    }
+  }
+  document.getElementById('nn-step').textContent = nnStepCount;
+  document.getElementById('nn-loss').textContent = loss.toFixed(4);
+  document.getElementById('nn-diff').textContent = maxDiff.toFixed(3);
+  renderHeatmap('hm-count', PCount, true);
+  renderHeatmap('hm-nn', probs, false);
+}
+
+function resetNN() {
+  W = Array.from({ length: V }, () => Array.from({ length: V }, () => (Math.random() * 2 - 1)));
+  nnStepCount = 0;
+  renderNNUI();
+}
+
+function trainNN(steps) {
+  const lr = parseFloat(document.getElementById('nn-lr').value);
+  const reg = parseFloat(document.getElementById('nn-reg').value);
+  const N = trainX.length;
+
+  for (let s = 0; s < steps; s++) {
+    const probs = getNNProbs();
+    // Gradient of average NLL + reg * mean(W^2) w.r.t. W:
+    // d(NLL)/d(W[x, j]) = (probs[x][j] - 1{j==y}) / N
+    const grad = Array.from({ length: V }, () => Array(V).fill(0));
+    for (let i = 0; i < N; i++) {
+      const x = trainX[i], y = trainY[i];
+      for (let j = 0; j < V; j++) {
+        grad[x][j] += (probs[x][j] - (j === y ? 1 : 0)) / N;
+      }
+    }
+    // Add L2 regularization gradient: d/dW (reg * mean(W^2)) = reg * 2 * W / (V*V)
+    for (let i = 0; i < V; i++) {
+      for (let j = 0; j < V; j++) {
+        grad[i][j] += (2 * reg * W[i][j]) / (V * V);
+        W[i][j] -= lr * grad[i][j];
+      }
+    }
+    nnStepCount++;
+  }
+  renderNNUI();
+}
+
+resetNN();
+
+/* Sidebar active link highlight */
+const sections = document.querySelectorAll('section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+
+</div>

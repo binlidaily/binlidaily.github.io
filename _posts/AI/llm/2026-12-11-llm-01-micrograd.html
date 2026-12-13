@@ -1,16 +1,20 @@
 ---
 layout: post
-title: "从零手写 Micrograd，理解反向传播与参数更新"
-subtitle: "Neural Networks: Zero to Hero 第一课 · 从单个神经元到训练一个小网络"
-excerpt: "沿计算图逐步追踪一次 backward，再动手调学习率，观察 21 个参数的小网络怎样学会预测。"
-tags: [神经网络, micrograd, 反向传播]
+title: "从零手写 Micrograd：彻底搞懂反向传播与参数更新"
+subtitle: "Neural Networks: Zero to Hero 第 1 课 · 交互式复习笔记与语音总结"
+excerpt: "沿计算图逐步追踪一次 backward，亲手“推一下”感受梯度，再动手调学习率观察小网络如何学会预测。"
+tags: [LLM, Karpathy, micrograd, 反向传播]
 author: 思成言
-permalink: /micrograd-backprop/
+comments: true
+published: true
+permalink: /llm-01-micrograd/
 ---
 <style>
-.content-shell--post:has(#micrograd) {width:min(1600px, calc(100% - 24px))}
-#micrograd {
-
+.content-shell--post:has(#lesson-01) { width: min(1600px, calc(100% - 24px)); }
+#lesson-01 {
+  border-radius: 16px;
+  overflow: visible;
+  
     & {
       --bg: #f8fafc;
       --surface: #ffffff;
@@ -47,7 +51,7 @@ permalink: /micrograd-backprop/
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
-
+    
 
     & {
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
@@ -82,6 +86,29 @@ permalink: /micrograd-backprop/
       padding: 20px 16px;
       box-shadow: var(--shadow);
     }
+
+    .series-nav {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      flex: 1;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 6px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--fwd-bg); color: var(--fwd); }
+    .series-nav a.current { background: var(--fwd); color: #fff; }
 
     .sidebar-title {
       font-size: 12px;
@@ -607,51 +634,33 @@ permalink: /micrograd-backprop/
       .hero { padding: 24px 20px; }
       .card { padding: 20px 18px; }
     }
-
-  & {background:transparent;overflow-wrap:anywhere}
-  .layout {padding:0 0 32px;align-items:start;column-gap:24px}
-  @media(min-width:1081px){
-    .sidebar {width:100%;max-width:260px;justify-self:start;padding:16px 10px}
-    .main {grid-column:2}
-  }
-  @media(max-width:1360px){
-    .sim-grid {grid-template-columns:minmax(0,1fr)}
-    .grid-4 {grid-template-columns:repeat(2,minmax(0,1fr))}
-  }
-  .sidebar {top:86px;background:white;max-height:calc(100vh - 100px);overflow:auto}
-  .main,.layout,.sim-grid > *, .main > * {min-width:0}
-  .main > p {color:var(--ink);font-size:17px}
-  p {text-indent:0}
-  section {scroll-margin-top:90px}
-  table {display:block;overflow-x:auto}
-  .hero-links a {color:#174c80;background:#eff6ff}
-  .svg-wrap svg {min-width:740px}
-  #bp-svg {min-width:900px}
-  .card h2 {font-size:clamp(20px,2vw,25px)}
-  @media(max-width:1080px){
-    .layout {grid-template-columns:minmax(0,1fr);gap:15px}
-    .sidebar {position:static;max-height:none}
-    .toc {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-    .sim-grid {grid-template-columns:minmax(0,1fr)}
-  }
-  @media(max-width:650px){
-    .toc {grid-template-columns:1fr}
-    .card,.interactive-box,.sidebar {padding:14px}
-    .stat-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
-    .legend-box {display:none}
-    .svg-wrap {padding:4px}
-    .card h3 {font-size:18px}
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
   }
 }
 </style>
-<div id="micrograd" class="tex2jax_ignore">
+<div id="lesson-01">
 
 
 <div class="layout">
   <!-- Left Sidebar -->
   <aside class="sidebar">
+    <div class="series-nav">
+      <a href="/llm-course/" title="返回 LLM 课程目录">目录</a>
+      <a href="/llm-01-micrograd/" class="current">第1课</a>
+      <a href="/llm-02-makemore-bigram/" class="">第2课</a>
+      <a href="/llm-03-makemore-batchnorm/" class="">第3课</a>
+    </div>
     <div class="sidebar-title">第 1 课复习目录</div>
     <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
       <li><a href="#overview"><span class="toc-num">0</span>课程全貌：4 步训练循环</a></li>
       <li><a href="#derivative"><span class="toc-num">1</span>导数的直觉：微小扰动</a></li>
       <li><a href="#graph"><span class="toc-num">2</span>计算图与 Value 节点</a></li>
@@ -672,9 +681,35 @@ permalink: /micrograd-backprop/
   </aside>
 
   <!-- Main Content -->
-  <div class="main">
-    <p>从一个乘法开始，看看 <code>loss.backward()</code> 怎样按顺序算出每个参数的梯度，再动手训练一个小网络。</p>
-<div class="hero-links"><a href="https://www.youtube.com/watch?v=VMj-3S1tku0">第一课视频 ↗</a><a href="https://github.com/karpathy/micrograd">micrograd 源码 ↗</a><a href="https://github.com/karpathy/nn-zero-to-hero/tree/master/lectures/micrograd">课堂笔记本 ↗</a></div>
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · Lecture 1</div>
+      <h1>从零手写 Micrograd：彻底搞懂反向传播与参数更新</h1>
+      <p>
+        Andrej Karpathy 第一节课只用了 ~150 行 Python，就从零实现了 PyTorch 最核心的自动求导引擎（Autograd）和神经网络。
+        这份笔记把整节课浓缩为 <b>直观图解 + 交互实验 + 参数更新全流程</b>，方便随时快速复习。
+      </p>
+      <div class="hero-links">
+        <a href="https://github.com/karpathy/micrograd" target="_blank">GitHub: karpathy/micrograd ↗</a>
+        <a href="https://github.com/karpathy/nn-zero-to-hero/tree/master/lectures/micrograd" target="_blank">课程 Notebook 源码 ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#f1f5f9;color:#2563eb;border:1px solid #e2e8f0;">约 55 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：前向建图与 4 条反向传播口诀、为什么必须 += 与 zero_grad()，以及 41 参数实测曲线。</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson01-micrograd/micrograd-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson01-micrograd/micrograd-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
 
     <!-- Section 0: Overview -->
     <section id="overview" class="card">
@@ -898,14 +933,12 @@ permalink: /micrograd-backprop/
       <h3>为什么自动反向传播需要“拓扑排序（Topological Sort）”？</h3>
       <p>
         在一个复杂网络里，某个节点 <code class="mono">x</code> 可能会连向好几个下游节点。我们必须保证<b>所有下游节点的梯度都算完并传回来之后</b>，才能执行 <code class="mono">x._backward()</code>。
-        拓扑排序（DFS 后序遍历）能把所有节点排成一条“从输入到输出”的队，然后<b>倒序（<code class="mono">reversed(topo)</code>）</b>依次调用 <code class="mono">_backward()</code>，就能按依赖顺序完成一次反传。互不依赖的分支可以交换顺序。
+        拓扑排序（DFS 后序遍历）能把所有节点排成一条“从输入到输出”的队，然后<b>倒序（<code class="mono">reversed(topo)</code>）</b>依次调用 <code class="mono">_backward()</code>，就能保证万无一失！
       </p>
     </section>
 
     <!-- Section 4: Interactive Single Neuron Backprop -->
-    <details><summary>手算一次 backward，为什么要等所有路径传完？</summary>
-<p>设 t = 2w，损失 L = t² + t。取 w = 1，得到 t = 2。平方这条路给 t 传回 4，直接相加的路传回 1。合计 t.grad = 5，再乘以 2，得到 w.grad = 10。如果只收到第一份贡献就往回传，会误算成 8。</p></details>
-<section id="neuron-demo" class="card">
+    <section id="neuron-demo" class="card">
       <span class="section-tag">第四步：单步图解</span>
       <h2>4. 交互演示：Karpathy 经典单神经元反向传播（一步一步看懂！）</h2>
       <p>
@@ -925,7 +958,6 @@ permalink: /micrograd-backprop/
           </div>
         </div>
 
-        <p>这里从输出 o 出发，求的是 o 对各输入和参数的导数。训练时要从损失 L 出发，先算出 L 对 o 的导数，再走图中的路径。小屏可左右滑动查看完整计算图。</p>
         <div class="svg-wrap">
           <svg id="bp-svg" viewBox="0 0 920 320" xmlns="http://www.w3.org/2000/svg">
             <!-- Edges -->
@@ -972,13 +1004,7 @@ permalink: /micrograd-backprop/
         <span class="hl-upd">p.data (新参数)</span> = <span class="hl-fwd">p.data (旧参数)</span> − <span class="hl-warn">lr (学习率)</span> × <span class="hl-bwd">p.grad (梯度)</span>
       </div>
 
-      <h3>手算一轮，看看两个参数怎样一起变</h3>
-<p>模型预测 p = 2w + b，目标是 6。初始 w = 1，b = 0。预测为 2，损失 L = (p − 6)² = 16。反向从 L.grad = 1 开始，先得到 p.grad = 2 × (2 − 6) = −8，再沿两条路径传回去。</p>
-<table><thead><tr><th>参数</th><th>反向传播</th><th>更新（学习率 0.05）</th></tr></thead><tbody>
-<tr><td>w</td><td>−8 × 2 = −16</td><td>1 − 0.05 × (−16) = 1.8</td></tr>
-<tr><td>b</td><td>−8 × 1 = −8</td><td>0 − 0.05 × (−8) = 0.4</td></tr></tbody></table>
-<p>两个梯度都在旧参数上算好，再分别更新。用新参数重新预测，2 × 1.8 + 0.4 = 4，损失从 16 降到 4。</p>
-<h3>② 为什么必须是“减号（−）”？</h3>
+      <h3>② 为什么必须是“减号（−）”？</h3>
       <p>
         前面我们知道：<code class="mono">p.grad</code> 指向的是 <b>让 Loss 变大</b> 的方向。
         而训练的目标是 <b>让 Loss 变小</b>（就像蒙着眼睛下山找谷底），所以我们必须往梯度的<b>反方向</b>挪动参数！
@@ -1068,7 +1094,7 @@ permalink: /micrograd-backprop/
       <p>
         下面在浏览器里直接运行了一个真正的 JS 版 <b>Micrograd MLP（3→4→1，共 21 个参数）</b>，训练的就是 Karpathy 课上的 4 条样本数据：
         目标是让 4 个预测值分别逼近 <code class="mono">[+1.0, -1.0, -1.0, +1.0]</code>。
-        你可以<b>一轮一轮点</b>，盯着下方表格里每个参数是怎么用 <code class="mono">旧值 - lr × 梯度 = 新值</code> 变化的！
+        你可以<b>一轮一轮点</b>，盯着右边表格里每个参数是怎么用 <code class="mono">旧值 - lr × 梯度 = 新值</code> 变化的！
       </p>
 
       <div class="interactive-box">
@@ -1237,7 +1263,7 @@ permalink: /micrograd-backprop/
         <p><b>数学上完全一样！</b> 只要每个基本操作知道自己的局部导数，无论你把算子拆得多细（比如 <code class="mono">(e²ˣ-1)/(e²ˣ+1)</code>）还是合并成一个整体（<code class="mono">tanh</code>），链式法则算出来的最终梯度分毫不差。</p>
       </details>
     </section>
-  </div>
+  </main>
 </div>
 
 <script>
@@ -1435,9 +1461,6 @@ function renderBpSvg() {
   });
 
   bpSvg.innerHTML = svgHtml;
-  const viewport = bpSvg.parentElement;
-  const focus = [0, 0, 905, 760, 550, 345, 125][s];
-  viewport.scrollLeft = focus * bpSvg.clientWidth / 980 - viewport.clientWidth / 2;
 }
 
 function bpStep(delta) {
@@ -1709,16 +1732,17 @@ function renderSimUI(ypreds, curLoss, deltaLoss) {
 simReset();
 
 /* Sidebar active link highlight on scroll */
-const sections = document.querySelectorAll('#micrograd section[id]');
+const sections = document.querySelectorAll('section[id]');
 const tocLinks = document.querySelectorAll('.toc a');
 window.addEventListener('scroll', () => {
   let current = sections[0].id;
   for (const sec of sections) {
-    if (sec.getBoundingClientRect().top <= 120) current = sec.id;
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
   }
   tocLinks.forEach(a => {
     a.classList.toggle('active', a.getAttribute('href') === '#' + current);
   });
 });
 </script>
+
 </div>

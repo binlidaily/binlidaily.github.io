@@ -1,0 +1,1106 @@
+---
+layout: post
+title: "激活值、梯度流与 BatchNorm：为什么深层神经网络会“训不动”？"
+subtitle: "Neural Networks: Zero to Hero 第 3 课 · 初始化翻车、死亡神经元与批归一化"
+excerpt: "亲手复现曲棍球棒曲线与 Tanh 饱和死亡神经元，体验 Kaiming 初始化与 BatchNorm 如何打通深层梯度流。"
+tags: [LLM, Karpathy, BatchNorm, Kaiming, 深度学习]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-03-makemore-batchnorm/
+---
+<style>
+.content-shell--post:has(#lesson-03) { width: min(1600px, calc(100% - 24px)); }
+#lesson-03 {
+  border-radius: 16px;
+  overflow: visible;
+  
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --accent: #0d9488;      /* Teal theme for Lecture 3 */
+      --accent-bg: #f0fdfa;
+      --accent-border: #99f6e4;
+
+      --fwd: #2563eb;
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --upd: #059669;
+      --upd-bg: #ecfdf5;
+      --upd-border: #a7f3d0;
+
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .series-nav {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      flex: 1;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--accent-bg); color: var(--accent); }
+    .series-nav a.current { background: var(--accent); color: #fff; }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .legend-box {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-left: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #134e4a 55%, #0d9488 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #ccfbf1;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 27px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #ccfbf1;
+      max-width: 760px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.24); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 { font-size: 21px; margin-bottom: 12px; letter-spacing: -0.01em; }
+    .card h3 { font-size: 16.5px; margin: 20px 0 10px; color: var(--text); }
+    .card p { color: var(--text-muted); margin-bottom: 12px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.teal { background: var(--accent-bg); border-color: var(--accent); color: #115e59; }
+    .callout.info { background: var(--fwd-bg); border-color: var(--fwd); color: #1e3a8a; }
+    .callout.warn { background: var(--warn-bg); border-color: var(--warn); color: #92400e; }
+    .callout.danger { background: var(--bwd-bg); border-color: var(--bwd); color: #881337; }
+    .callout.success { background: var(--upd-bg); border-color: var(--upd); color: #065f46; }
+
+    .tag-fwd { background: var(--fwd-bg); color: var(--fwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--upd-bg); color: var(--upd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-teal { background: var(--accent-bg); color: var(--accent); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-warn { background: var(--warn-bg); color: var(--warn); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mini-card h4 { font-size: 14.5px; margin-bottom: 6px; }
+    .mini-card p { font-size: 13.5px; margin-bottom: 0; }
+
+    .formula-box {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin: 14px 0;
+      text-align: center;
+      font-size: 16.5px;
+      font-family: "SF Mono", Menlo, monospace;
+      overflow-x: auto;
+    }
+    .formula-box .hl-fwd { color: #60a5fa; font-weight: 700; }
+    .formula-box .hl-bwd { color: #fb7185; font-weight: 700; }
+    .formula-box .hl-upd { color: #34d399; font-weight: 700; }
+    .formula-box .hl-warn { color: #fbbf24; font-weight: 700; }
+    .formula-box .hl-teal { color: #2dd4bf; font-weight: 700; }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .cm { color: #64748b; font-style: italic; }
+    .num { color: #fbbf24; }
+    .str { color: #34d399; }
+
+    .interactive-box {
+      border: 1.5px solid var(--accent-border);
+      background: linear-gradient(180deg, #f4fdfb 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--accent);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: var(--surface-soft); }
+    button:active { transform: translateY(1px); }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.primary:hover { background: #0f766e; }
+    button.danger-btn { background: var(--bwd); color: #fff; border-color: var(--bwd); }
+    button.danger-btn:hover { background: #be123c; }
+    button.fwd-btn { background: var(--fwd); color: #fff; border-color: var(--fwd); }
+    button.fwd-btn:hover { background: #1d4ed8; }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .slider-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .slider-item label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .svg-wrap svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: var(--surface-soft); font-weight: 700; color: var(--text); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .stat-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+    .stat-label { font-size: 11.5px; color: var(--text-light); }
+    .stat-val { font-size: 17px; font-weight: 800; font-family: "SF Mono", Menlo, monospace; margin-top: 2px; }
+
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+    summary { font-weight: 600; cursor: pointer; color: var(--text); }
+    details p { margin-top: 10px; margin-bottom: 0; font-size: 14px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .grid-4, .stat-strip { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
+  }
+}
+</style>
+<div id="lesson-03">
+
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="series-nav">
+      <a href="/llm-course/" title="返回 LLM 课程目录">目录</a>
+      <a href="/llm-01-micrograd/" class="">第1课</a>
+      <a href="/llm-02-makemore-bigram/" class="">第2课</a>
+      <a href="/llm-03-makemore-batchnorm/" class="current">第3课</a>
+    </div>
+    <div class="sidebar-title">本课复习目录</div>
+    <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
+      <li><a href="#overview"><span class="toc-num">0</span>全貌：深层网络三大病症</a></li>
+      <li><a href="#init-loss"><span class="toc-num">1</span>病症①：初始化盲目自信</a></li>
+      <li><a href="#saturation"><span class="toc-num">2</span>病症②：Tanh 饱和与死亡神经元</a></li>
+      <li><a href="#kaiming"><span class="toc-num">3</span>互动实验：Kaiming 初始化</a></li>
+      <li><a href="#batchnorm"><span class="toc-num">4</span>终极药方：BatchNorm 详解</a></li>
+      <li><a href="#bn-lab"><span class="toc-num">5</span>互动实验：亲手调 BatchNorm</a></li>
+      <li><a href="#diagnostics"><span class="toc-num">6</span>深度学习工程师的 4 张体检图</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">7</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+
+    <div class="legend-box">
+      <div class="sidebar-title" style="padding:0; margin-bottom:2px;">配色图例</div>
+      <div class="legend-item"><span class="dot" style="background:var(--bwd)"></span><span><b>红色</b>：病症 / 饱和 / 梯度消失</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--accent)"></span><span><b>青色</b>：药方 / BatchNorm / Kaiming</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--upd)"></span><span><b>绿色</b>：健康分布 / 黄金标准</span></div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · Makemore Part 3</div>
+      <h1>激活值、梯度流与 BatchNorm：为什么深层神经网络会“训不动”？</h1>
+      <p>
+        很多时候网络写对了、反向传播也没写错，但一加深层数就彻底训不动！
+        这一课 Karpathy 像“老中医”一样带我们钻进神经网络内部，把<b>初始化陷阱、神经元饱和死亡、Kaiming 初始化、BatchNorm 批归一化</b>以及<b>深层网络 4 大体检工具</b>一次性讲透！
+      </p>
+      <div class="hero-links">
+        <a href="https://github.com/karpathy/nn-zero-to-hero/blob/master/lectures/makemore/makemore_part3_bn.ipynb" target="_blank">GitHub Notebook 源码 ↗</a>
+        <a href="https://www.youtube.com/watch?v=P6sfmUTpUmc" target="_blank">YouTube 原视频 ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#f1f5f9;color:#0d9488;border:1px solid #e2e8f0;">约 51 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：深层网络的三大病症（曲棍球棒曲线、Tanh 饱和、分布漂移）与三大药方（Kaiming 初始化与 BatchNorm）。</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson03-batchnorm/batchnorm-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson03-batchnorm/batchnorm-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
+
+    <!-- Section 0: Overview -->
+    <section id="overview" class="card">
+      <span class="section-tag">总览</span>
+      <h2>0. 一张图看懂本课主线：深层网络的“三大病症”与“三大药方”</h2>
+      <p>
+        浅层网络（1 个隐藏层）怎么乱初始化都能勉强收敛；但一旦网络变深（比如 5 层、50 层），<b>激活值和梯度的数值尺度</b>就像多米诺骨牌一样，稍微失控就会彻底崩溃。本课核心就是解决这 3 个问题：
+      </p>
+
+      <div class="grid-3" style="margin-top:14px;">
+        <div class="mini-card" style="background:#fff; border-top:4px solid var(--bwd);">
+          <h4 style="color:var(--bwd);">🤒 病症 ①：初始化盲目自信</h4>
+          <p style="margin-bottom:8px;">第 0 步 Loss 高达 <b>27</b>（正常乱猜应是 <b>3.3</b>），前几千步全在浪费时间把乱猜的超大权重压下来。</p>
+          <p style="color:var(--accent); font-weight:700;">💊 药方：缩小输出层权重 <code class="mono">W2 *= 0.01</code>，偏置 <code class="mono">b2 = 0</code></p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-top:4px solid var(--warn);">
+          <h4 style="color:var(--warn);">🤒 病症 ②：Tanh 饱和与死亡</h4>
+          <p style="margin-bottom:8px;">输入太极端导致 <code class="mono">tanh</code> 全压到 <code class="mono">±1</code>，局部导数 <code class="mono">1-t² ≈ 0</code>，梯度被彻底掐死，变成<b>死亡神经元</b>！</p>
+          <p style="color:var(--accent); font-weight:700;">💊 药方：<b>Kaiming 初始化</b>（权重按 <code class="mono">gain / √fan_in</code> 缩放）</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-top:4px solid var(--accent);">
+          <h4 style="color:var(--accent);">🤒 病症 ③：网络太深难调参</h4>
+          <p style="margin-bottom:8px;">网络一旦加深到几十层，光靠开局小心翼翼初始化很难在训练全程稳住分布。</p>
+          <p style="color:var(--accent); font-weight:700;">💊 药方：<b>BatchNorm</b> — 每一层直接强行归一化为均值 0、方差 1！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Initial Loss & Hockey-stick -->
+    <section id="init-loss" class="card">
+      <span class="section-tag">病症 ①</span>
+      <h2>1. 初始化“盲目自信”与曲棍球棒曲线（Hockey-stick Loss）</h2>
+      <p>
+        回忆第 2 课：词表有 27 个字符。训练刚开始、模型什么都没学时，最合理的做法是<b>均匀乱猜</b>（每个字符概率都是 <code class="mono">1/27</code>），此时理论初始 Loss 应该是：
+      </p>
+      <div class="formula-box">
+        理想初始 Loss = −log(1 / 27) = <span class="hl-upd">3.2958</span> &nbsp;&nbsp;|&nbsp;&nbsp; 实际初始 Loss = <span class="hl-bwd">27.88 ❌（太离谱！）</span>
+      </div>
+      <p>
+        <b>为什么初始 Loss 会飙到 27？</b> 因为我们用标准正态分布随机初始化输出层权重 <code class="mono">W2</code> 和偏置 <code class="mono">b2</code>，导致算出来的 <code class="mono">logits</code> 非常极端（比如给错误字母打了 <code class="mono">+18</code> 分，给正确字母打了 <code class="mono">-9</code> 分）。模型<b>“盲目自信地猜错了”</b>，被 <code class="mono">-log(p)</code> 狠狠惩罚！
+      </p>
+
+      <div class="svg-wrap" style="margin:12px 0;">
+        <svg viewBox="0 0 820 190" xmlns="http://www.w3.org/2000/svg">
+          <!-- Left: Hockey stick -->
+          <rect x="10" y="10" width="385" height="170" rx="10" fill="#fff1f2" stroke="#fecdd3"/>
+          <text x="202" y="34" text-anchor="middle" font-size="13.5" font-weight="700" fill="#be123c">❌ 未修复：曲棍球棒曲线 (Hockey-stick)</text>
+          <line x1="50" y1="150" x2="365" y2="150" stroke="#94a3b8" stroke-width="1.2"/>
+          <line x1="50" y1="48" x2="50" y2="150" stroke="#94a3b8" stroke-width="1.2"/>
+          <text x="44" y="56" text-anchor="end" font-size="10.5" fill="#be123c" font-weight="700">27</text>
+          <text x="44" y="138" text-anchor="end" font-size="10.5" fill="#64748b">2.1</text>
+          <path d="M 52 54 L 62 128 Q 90 138, 360 140" fill="none" stroke="#e11d48" stroke-width="3"/>
+          <text x="195" y="92" font-size="12" fill="#9f1239">前几千步全在把超大权重</text>
+          <text x="195" y="109" font-size="12" fill="#9f1239">“拍扁”，白白浪费算力！</text>
+
+          <!-- Right: Fixed -->
+          <rect x="425" y="10" width="385" height="170" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+          <text x="617" y="34" text-anchor="middle" font-size="13.5" font-weight="700" fill="#047857">✅ 修复后：W2 *= 0.01, b2 *= 0</text>
+          <line x1="465" y1="150" x2="780" y2="150" stroke="#94a3b8" stroke-width="1.2"/>
+          <line x1="465" y1="48" x2="465" y2="150" stroke="#94a3b8" stroke-width="1.2"/>
+          <text x="459" y="88" text-anchor="end" font-size="10.5" fill="#047857" font-weight="700">3.3</text>
+          <text x="459" y="142" text-anchor="end" font-size="10.5" fill="#64748b">2.0</text>
+          <path d="M 467 84 Q 530 124, 775 138" fill="none" stroke="#059669" stroke-width="3"/>
+          <text x="580" y="85" font-size="12" fill="#065f46">开局就从 3.3 平滑下降，</text>
+          <text x="580" y="102" font-size="12" fill="#065f46">每一步都在认真学规律，最终更优！</text>
+        </svg>
+      </div>
+
+      <div class="callout info">
+        <strong>为什么写 <code class="mono">W2 *= 0.01</code> 而不直接把所有权重设成 <code class="mono">0</code>？</strong><br/>
+        偏置 <code class="mono">b2</code> 可以设为 <code class="mono">0</code>，但权重矩阵 <code class="mono">W</code> 需要保留微小的随机性来<b>打破对称性（Symmetry Breaking）</b>。如果一层里所有神经元的权重一模一样全是 0，它们收到的梯度也完全一样，永远学成同一个复读机！
+      </div>
+    </section>
+
+    <!-- Section 2: Tanh Saturation & Dead Neurons -->
+    <section id="saturation" class="card">
+      <span class="section-tag">病症 ②</span>
+      <h2>2. Tanh 严重饱和与“死亡神经元”（Dead Neurons）</h2>
+      <p>
+        修复了输出层后，Karpathy 打开了隐藏层的“X 光片”——查看激活前的值 <code class="mono">hpreact = emb @ W1 + b1</code> 和激活后的值 <code class="mono">h = torch.tanh(hpreact)</code>，结果发现了一个更可怕的问题：
+      </p>
+
+      <div class="grid-2" style="margin:12px 0;">
+        <div class="mini-card" style="background:var(--bwd-bg); border-color:var(--bwd-border);">
+          <h4 style="color:#881337;">😱 发生了什么？</h4>
+          <p style="color:#881337;">
+            <code class="mono">hpreact</code> 分布在 <b>-15 到 +15</b> 之间！一旦数值超过 <code class="mono">±3</code>，<code class="mono">tanh</code> 就几乎完全躺平在 <b>-1 或 +1</b> 上。
+            回忆第 1 课：<code class="mono">tanh</code> 的导数是 <b><code class="mono">1 - t²</code></b>。当 <code class="mono">t = ±0.9999</code> 时，<b>导数 ≈ 0！梯度直接被掐断！</b>
+          </p>
+        </div>
+
+        <div class="mini-card" style="background:var(--warn-bg); border-color:var(--warn-border);">
+          <h4 style="color:#92400e;">💀 什么是“死亡神经元”？</h4>
+          <p style="color:#92400e;">
+            如果某一个神经元对于<b>所有训练样本</b>都落在平坦饱和区（<code class="mono">tanh</code> 的 <code class="mono">±1</code>，或者 <code class="mono">ReLU</code> 的负半轴 <code class="mono">x &lt; 0</code>），那么不管喂什么数据，流经它的梯度永远是 0——它<b>再也无法更新参数，彻底脑死亡</b>！
+          </p>
+        </div>
+      </div>
+
+      <h3>为什么矩阵乘法会让数值越来越大？（数学直觉）</h3>
+      <p>
+        假设输入向量 <code class="mono">x</code> 有 <code class="mono">n</code> 维（<code class="mono">fan_in = n</code>），每个元素服从标准正态分布 <code class="mono">N(0, 1)</code>，权重 <code class="mono">W</code> 也服从 <code class="mono">N(0, 1)</code>。
+        点积 <code class="mono">x₁w₁ + x₂w₂ + ... + xₙwₙ</code> 是 <code class="mono">n</code> 个独立项相加，<b>方差会放大 <code class="mono">n</code> 倍，标准差会放大 <code class="mono">√n</code> 倍！</b>
+      </p>
+      <div class="formula-box">
+        想让输出方差保持为 1 → 权重必须除以 <span class="hl-teal">√fan_in</span> &nbsp;|&nbsp; <span class="hl-warn">Kaiming 初始化：std = gain / √fan_in</span>
+      </div>
+      <p>
+        因为 <code class="mono">tanh</code> 会把两边的值往中间挤压（稍微缩小方差），所以何恺明（Kaiming He）在论文里算出：对 <code class="mono">tanh</code> 需要乘一个增益系数 <code class="mono">gain = 5/3</code>，对 <code class="mono">ReLU</code> 需要乘 <code class="mono">gain = √2</code>（抵消掉负半轴被砍掉一半的能量）！
+      </p>
+    </section>
+
+    <!-- Section 3: Interactive Kaiming Init Playground -->
+    <section id="kaiming" class="card">
+      <span class="section-tag">互动实验 ①</span>
+      <h2>3. 亲手体验：为什么不缩放就会“饱和”，而 Kaiming 初始化能瞬间救活！</h2>
+      <p>
+        下面在浏览器里实时模拟 <b>500 个随机神经元</b> 经过 <code class="mono">y = x @ w</code> 再过 <code class="mono">t = tanh(y)</code>。
+        先看默认的<b>“未缩放”</b>（右边直方图两端长出两根恐怖的“恶魔尖角”），再点一下 <b>“Kaiming 初始化”</b>，感受一下奇迹！
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🧪 Tanh 饱和度与 Kaiming 初始化模拟器</div>
+          <div class="btn-row">
+            <button class="danger-btn" onclick="setInitPreset('raw')">❌ 未缩放 (std = 1.0)</button>
+            <button class="fwd-btn" onclick="setInitPreset('sqrt')">⚖️ 仅除以 √fan_in</button>
+            <button class="primary" onclick="setInitPreset('kaiming')">✅ Kaiming (5/3 ÷ √fan_in)</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="slider-item">
+            <label><span>输入维度 fan_in</span><span id="k-fanin-lbl" class="mono" style="color:var(--fwd)">100</span></label>
+            <input type="range" id="k-fanin" min="10" max="400" step="10" value="100" />
+          </div>
+          <div class="slider-item">
+            <label><span>权重标准差 W_std</span><span id="k-std-lbl" class="mono" style="color:var(--accent)">1.000</span></label>
+            <input type="range" id="k-std" min="0.02" max="1.5" step="0.01" value="1.0" />
+          </div>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-box">
+            <div class="stat-label">激活前 y 的标准差</div>
+            <div class="stat-val" id="k-ystd">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">激活后 tanh(y) 标准差</div>
+            <div class="stat-val" id="k-tstd">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">严重饱和占比 (|t|&gt;0.99)</div>
+            <div class="stat-val" id="k-sat">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">平均残存梯度 (1-t²)</div>
+            <div class="stat-val" id="k-grad">-</div>
+          </div>
+        </div>
+
+        <div class="svg-wrap">
+          <svg id="kaiming-svg" viewBox="0 0 780 185" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Batch Normalization -->
+    <section id="batchnorm" class="card" style="border:2px solid var(--accent-border);">
+      <span class="section-tag">终极药方</span>
+      <h2>4. Batch Normalization（批归一化）：简单粗暴却改变深度学习的发明</h2>
+      <p>
+        2015 年 Google 团队提出了一个“简单到令人拍案叫绝”的想法：
+        既然我们费尽心思想让每一层激活前的 <code class="mono">hpreact</code> 保持在<b>均值 0、标准差 1</b> 的舒适区，那为什么不<b>直接在网络里插一个层，强行把它归一化成均值 0、标准差 1</b> 呢？
+      </p>
+
+      <div class="svg-wrap" style="margin:12px 0;">
+        <svg viewBox="0 0 880 150" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488"/>
+            </marker>
+          </defs>
+          <!-- 1 -->
+          <rect x="8" y="22" width="142" height="96" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+          <text x="79" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">① 线性层输出</text>
+          <text x="79" y="69" text-anchor="middle" font-size="12" font-family="monospace" fill="#334155">h = x @ W</text>
+          <text x="79" y="90" text-anchor="middle" font-size="11" fill="#64748b">可能过大或偏移</text>
+          <text x="79" y="106" text-anchor="middle" font-size="11" fill="#be123c">(无需 bias!)</text>
+
+          <line x1="150" y1="70" x2="176" y2="70" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-t)"/>
+
+          <!-- 2 -->
+          <rect x="180" y="22" width="180" height="96" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+          <text x="270" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f766e">② 算本 Batch 统计量</text>
+          <text x="270" y="70" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#115e59">μ = h.mean(dim=0)</text>
+          <text x="270" y="90" text-anchor="middle" font-size="11.5" font-family="monospace" fill="#115e59">σ = h.std(dim=0)</text>
+          <text x="270" y="108" text-anchor="middle" font-size="10.5" fill="#0d9488">对每个神经元独立统计</text>
+
+          <line x1="360" y1="70" x2="386" y2="70" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-t)"/>
+
+          <!-- 3 -->
+          <rect x="390" y="22" width="160" height="96" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+          <text x="470" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d4ed8">③ 强行标准化</text>
+          <text x="470" y="73" text-anchor="middle" font-size="12" font-family="monospace" fill="#1e3a8a">(h − μ) / (σ + ε)</text>
+          <text x="470" y="97" text-anchor="middle" font-size="11" fill="#2563eb">均值=0，标准差=1</text>
+          <text x="470" y="111" text-anchor="middle" font-size="10.5" fill="#64748b">ε 防除以 0</text>
+
+          <line x1="550" y1="70" x2="576" y2="70" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-t)"/>
+
+          <!-- 4 -->
+          <rect x="580" y="22" width="165" height="96" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+          <text x="662" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="#047857">④ 缩放 &amp; 平移</text>
+          <text x="662" y="72" text-anchor="middle" font-size="12.5" font-family="monospace" font-weight="700" fill="#065f46">γ · h_norm + β</text>
+          <text x="662" y="95" text-anchor="middle" font-size="11" fill="#047857">可学习的两个旋钮！</text>
+          <text x="662" y="110" text-anchor="middle" font-size="10.5" fill="#64748b">初始 γ=1, β=0</text>
+
+          <line x1="745" y1="70" x2="770" y2="70" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-t)"/>
+
+          <!-- 5 -->
+          <rect x="774" y="34" width="96" height="72" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8"/>
+          <text x="822" y="65" text-anchor="middle" font-size="13" font-weight="700" fill="#6d28d9">⑤ Tanh</text>
+          <text x="822" y="86" text-anchor="middle" font-size="11" fill="#5b21b6">舒适激活！</text>
+        </svg>
+      </div>
+
+      <h3>🔑 BatchNorm 必须牢记的 4 个工程细节（面试/实战高频考点！）</h3>
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--accent);">
+          <h4>1. 为什么加了 BatchNorm 就不用写线性层 bias 了？</h4>
+          <p>如果你在前面算了 <code class="mono">x @ W + b</code>，下一秒 BatchNorm 减去均值 <code class="mono">μ</code> 时，常数 <code class="mono">b</code> 会被<b>直接减掉抵消</b>（梯度永远是 0）！真正起偏置作用的是 BatchNorm 里的 <code class="mono">β (bnbias)</code>，所以线性层直接设 <code class="mono">bias=False</code>。</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--upd);">
+          <h4>2. 为什么还要多此一举乘 <code class="mono">γ</code> 加 <code class="mono">β</code>？</h4>
+          <p>我们只希望神经元在<b>初始化时</b>是标准高斯分布。训练起来以后，网络可能觉得某个神经元稍微偏左或更尖锐更好用——<code class="mono">γ (bngain)</code> 和 <code class="mono">β (bnbias)</code> 给了反向传播自由调整分布的权利！</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--fwd);">
+          <h4>3. 推理（测试）时只有 1 条数据，怎么算 Batch 均值？</h4>
+          <p>训练时用<b>指数移动平均（Running Mean / Std）</b>在后台默默累积全局均值和方差：<br/>
+          <code class="mono" style="font-size:12px;">running = 0.999 * running + 0.001 * batch_stat</code><br/>
+          切到推理模式（<code class="mono">model.eval()</code>）时，直接用这套存好的固定统计量！</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--warn);">
+          <h4>4. BatchNorm 的“双刃剑”副作用</h4>
+          <p><b>好处</b>：同 Batch 里的其他随机样本会给当前样本引入轻微抖动，意外起到了<b>正则化防过拟合</b>的效果。<br/>
+          <b>坏处</b>：样本之间互相耦合，极易引发训练/推理不一致的 Bug！所以现代大模型（GPT 等）改用了不依赖 Batch 的 <b>LayerNorm / RMSNorm</b>。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Interactive BatchNorm Playground -->
+    <section id="bn-lab" class="card">
+      <span class="section-tag">互动实验 ②</span>
+      <h2>5. 交互实验：亲眼看 BatchNorm 如何“拯救”失控的激活值</h2>
+      <p>
+        假设某一层 4 个样本算出来的原始 <code class="mono">hpreact</code> 非常糟糕：<code class="mono">[-12.0, -4.0, 8.0, 16.0]</code>（如果不处理，过 <code class="mono">tanh</code> 后 4 个全饱和到 <code class="mono">±1</code>，梯度全死！）。
+        试着拖动 <code class="mono">γ (bngain)</code> 和 <code class="mono">β (bnbias)</code>，看 BatchNorm 一步步怎么把它拉回舒适区！
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🎛️ BatchNorm 逐步拆解器</div>
+          <button onclick="resetBN()">恢复默认 (γ=1.0, β=0.0)</button>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="slider-item">
+            <label><span>可学习缩放 γ (bngain)</span><span id="bn-g-lbl" class="mono" style="color:var(--accent)">1.0</span></label>
+            <input type="range" id="bn-g" min="0.2" max="4.0" step="0.1" value="1.0" />
+          </div>
+          <div class="slider-item">
+            <label><span>可学习平移 β (bnbias)</span><span id="bn-b-lbl" class="mono" style="color:var(--accent)">0.0</span></label>
+            <input type="range" id="bn-b" min="-3.0" max="3.0" step="0.1" value="0.0" />
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>样本</th>
+              <th>原始 hpreact</th>
+              <th>不加 BN → tanh (残存梯度)</th>
+              <th>标准化 (h-μ)/σ</th>
+              <th>加 BN 后 γ·norm+β</th>
+              <th>加 BN → tanh (残存梯度)</th>
+            </tr>
+          </thead>
+          <tbody id="bn-table"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 6: 4 Diagnostic Plots -->
+    <section id="diagnostics" class="card">
+      <span class="section-tag">工程化与体检</span>
+      <h2>6. 给深层网络做“体检”：Karpathy 的 4 张核心诊断图</h2>
+      <p>
+        课程后半段，Karpathy 把代码重构成了和 PyTorch 一模一样的模块化组件（<code class="mono">Linear</code>、<code class="mono">BatchNorm1d</code>、<code class="mono">Tanh</code>），搭了一个 <b>6 层深层 MLP</b>，并展示了炼丹师排查深层网络最常用的 <b>4 张体检仪表盘</b>：
+      </p>
+
+      <div class="grid-2" style="margin:14px 0;">
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--fwd);">
+          <h4>📊 图 1：各层激活值分布（Activations）</h4>
+          <p>观察每一层 <code class="mono">Tanh</code> 输出的均值、标准差和饱和率（<code class="mono">|t| &gt; 0.97</code>）。健康状态：<b>所有层叠加在一起形状差不多，饱和率 &lt; 5%</b>。如果越往深层越尖（全挤在 0）说明权重太小；如果全贴在 ±1 说明权重太大！</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--bwd);">
+          <h4>📊 图 2：各层梯度分布（Gradients）</h4>
+          <p>观察反向传播时每一层梯度的标准差。健康状态：<b>所有层的梯度分布宽度大致相同</b>。如果浅层梯度比深层小好几个数量级，就是<b>梯度消失</b>；反之就是<b>梯度爆炸</b>。</p>
+        </div>
+
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--purple);">
+          <h4>📊 图 3：权重梯度比例（grad:data ratio）</h4>
+          <p>对比每一层参数矩阵 <code class="mono">W</code> 的 <code class="mono">W.grad.std() / W.data.std()</code>。如果发现某一层（常见于最后一层）比例比其他层高出 10 倍，说明这一层训练步子迈得比别层大太多，可能不稳定。</p>
+        </div>
+
+        <div class="mini-card" style="background:var(--upd-bg); border-top:3px solid var(--upd);">
+          <h4 style="color:#065f46;">🏆 图 4：黄金指标 Update-to-Data Ratio</h4>
+          <p style="color:#065f46;">看每一步实际更新量占参数本身的比例：<br/>
+          <code class="mono" style="font-size:12px;">log10( (lr * p.grad).std() / p.data.std() )</code><br/>
+          <b>黄金经验值：大约在 <code class="mono">-3</code>（即 <code class="mono">1e-3 = 0.001</code>）附近！</b> 远低于 -3 说明学习率太小，远高于 -3 说明学习率太大！</p>
+        </div>
+      </div>
+
+      <div class="callout teal">
+        <strong>🔥 关键结论（加 BatchNorm 后的神奇变化）：</strong><br/>
+        没加 BatchNorm 时，把 <code class="mono">gain</code> 从 <code class="mono">5/3</code> 随便改成 <code class="mono">0.5</code> 或 <code class="mono">3.0</code>，6 层网络的激活值和梯度立刻崩盘；
+        <b>加上 BatchNorm 后，无论你怎么调 <code class="mono">gain</code>，前向激活值和反向梯度都稳如泰山！</b>（不过权重更新比例还是会受 <code class="mono">gain</code> 影响，需要配合调学习率。）
+      </div>
+
+      <h3>PyTorch 风格模块化代码结构（本课最终成果）</h3>
+<pre>layers = [
+    Linear(n_embd * block_size, n_hidden, bias=<span class="kw">False</span>), BatchNorm1d(n_hidden), Tanh(),
+    Linear(           n_hidden, n_hidden, bias=<span class="kw">False</span>), BatchNorm1d(n_hidden), Tanh(),
+    Linear(           n_hidden, n_hidden, bias=<span class="kw">False</span>), BatchNorm1d(n_hidden), Tanh(),
+    Linear(           n_hidden, n_hidden, bias=<span class="kw">False</span>), BatchNorm1d(n_hidden), Tanh(),
+    Linear(           n_hidden, vocab_size, bias=<span class="kw">False</span>), BatchNorm1d(vocab_size),
+]
+<span class="cm"># 1. 缩小最后一层 gamma，让初始预测更温和（消除曲棍球棒 Loss）</span>
+layers[-<span class="num">1</span>].gamma *= <span class="num">0.1</span>
+<span class="cm"># 2. 其他线性层套用 Kaiming gain = 5/3</span>
+<span class="kw">for</span> layer <span class="kw">in</span> layers[:-<span class="num">1</span>]:
+    <span class="kw">if</span> isinstance(layer, Linear): layer.weight *= <span class="num">5/3</span></pre>
+    </section>
+
+    <!-- Section 7: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>7. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习本课时，试着先不看答案回答这 5 个高频问题：</p>
+
+      <details>
+        <summary>Q1：为什么训练刚开始时，27 分类任务的理想初始 Loss 应该是 ~3.3 而不是 27？</summary>
+        <p>模型刚开始什么都没学，最合理的初始预测是 27 个类别均匀分布（每个概率 <code class="mono">1/27</code>），此时平均 NLL 为 <code class="mono">-ln(1/27) ≈ 3.296</code>。如果初始 Loss 是 27，说明输出层权重太大导致 logits 极端，模型盲目自信地猜错，前几千步全在浪费算力把权重拍扁。</p>
+      </details>
+
+      <details>
+        <summary>Q2：为什么激活函数 tanh 的输入太大时会导致梯度消失甚至“死亡神经元”？</summary>
+        <p>因为 <code class="mono">tanh</code> 的局部导数是 <code class="mono">1 - t²</code>。当输入很大（如 ±5）时，<code class="mono">t ≈ ±1</code>，导数 <code class="mono">1 - t² ≈ 0</code>。反向传播时上游梯度乘以 0 直接归零，参数彻底无法更新。</p>
+      </details>
+
+      <details>
+        <summary>Q3：在 Linear 层后面紧跟 BatchNorm1d 时，为什么 Linear 层应该设置 bias=False？</summary>
+        <p>因为 BatchNorm 第一步就是减去整个 Batch 的均值（<code class="mono">x - mean(x)</code>），Linear 层加上的任何偏置常数 <code class="mono">b</code> 都会在减法中被完全抵消，不仅白占内存，梯度也恒为 0。偏置功能完全由 BatchNorm 自己的 <code class="mono">β (bnbias)</code> 接管。</p>
+      </details>
+
+      <details>
+        <summary>Q4：BatchNorm 在训练模式（train）和推理模式（eval）有什么核心区别？</summary>
+        <p>训练时用<b>当前 Mini-batch 的均值和方差</b>做归一化，同时用指数移动平均悄悄更新全局 <code class="mono">running_mean</code> 和 <code class="mono">running_var</code>；推理时（可能只有单个样本）不再算 Batch 统计量，而是直接使用存好的 <code class="mono">running_mean</code> 和 <code class="mono">running_var</code>。</p>
+      </details>
+
+      <details>
+        <summary>Q5：Karpathy 在排查学习率是否合适时，最看重的“黄金经验线”是什么？</summary>
+        <p><b>Update-to-Data Ratio ≈ 1e-3（对数坐标上的 -3）</b>，即每一步参数更新量的标准差 <code class="mono">(lr * grad).std()</code> 大约是参数本身标准差 <code class="mono">data.std()</code> 的千分之一。</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   1. Interactive Kaiming Init & Tanh Saturation Simulator
+   ========================================================= */
+// Pre-generate 500 fixed standard normal numbers using Box-Muller
+function randn() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+}
+
+// Keep 500 fixed unit-normal draws z_i ~ N(0, 1) representing (x @ w) / (sqrt(fan_in) * w_std)
+const baseZ = Array.from({ length: 500 }, () => randn());
+
+const kFanIn = document.getElementById('k-fanin');
+const kStd = document.getElementById('k-std');
+
+function renderKaiming() {
+  const fanIn = parseInt(kFanIn.value, 10);
+  const wStd = parseFloat(kStd.value);
+  document.getElementById('k-fanin-lbl').textContent = fanIn;
+  document.getElementById('k-std-lbl').textContent = wStd.toFixed(3);
+
+  // Theoretical std of y = x @ w is sqrt(fanIn) * wStd
+  const scaleY = Math.sqrt(fanIn) * wStd;
+  const ys = baseZ.map(z => z * scaleY);
+  const ts = ys.map(y => Math.tanh(y));
+
+  // Stats
+  const mean = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+  const std = arr => {
+    const m = mean(arr);
+    return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / arr.length);
+  };
+
+  const yStd = std(ys);
+  const tStd = std(ts);
+  const satCount = ts.filter(t => Math.abs(t) > 0.99).length;
+  const satPct = (satCount / ts.length) * 100;
+  const avgGrad = mean(ts.map(t => 1 - t * t));
+
+  document.getElementById('k-ystd').textContent = yStd.toFixed(2);
+  document.getElementById('k-tstd').textContent = tStd.toFixed(2);
+
+  const satEl = document.getElementById('k-sat');
+  satEl.textContent = satPct.toFixed(1) + '%';
+  satEl.style.color = satPct > 15 ? 'var(--bwd)' : (satPct > 5 ? 'var(--warn)' : 'var(--upd)');
+
+  const gradEl = document.getElementById('k-grad');
+  gradEl.textContent = avgGrad.toFixed(3);
+  gradEl.style.color = avgGrad < 0.2 ? 'var(--bwd)' : 'var(--upd)';
+
+  // Build 20-bin histogram for t in [-1, 1]
+  const bins = 20;
+  const counts = Array(bins).fill(0);
+  for (const t of ts) {
+    let idx = Math.floor(((t + 1) / 2) * bins);
+    if (idx < 0) idx = 0;
+    if (idx >= bins) idx = bins - 1;
+    counts[idx]++;
+  }
+  const maxC = Math.max(1, ...counts);
+
+  const W = 780, H = 185, padL = 42, padR = 20, padT = 22, padB = 30;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const barW = plotW / bins;
+
+  let svg = `
+    <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="${padL}" y="${H-10}" font-size="11" fill="#64748b">-1.0 (饱和死区)</text>
+    <text x="${padL + plotW/2}" y="${H-10}" text-anchor="middle" font-size="11" fill="#0f172a" font-weight="600">0.0 (健康活跃区)</text>
+    <text x="${W-padR}" y="${H-10}" text-anchor="end" font-size="11" fill="#64748b">+1.0 (饱和死区)</text>
+    <text x="${padL + plotW/2}" y="14" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">tanh(y) 激活值分布直方图（共 500 个样本）</text>
+  `;
+
+  for (let i = 0; i < bins; i++) {
+    const bh = (counts[i] / maxC) * plotH;
+    const x = padL + i * barW + 2;
+    const y = H - padB - bh;
+    const isEdge = (i === 0 || i === bins - 1);
+    const fill = (isEdge && satPct > 15) ? '#e11d48' : (isEdge ? '#f59e0b' : '#0d9488');
+    svg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(barW - 4).toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" opacity="0.88"/>`;
+  }
+
+  document.getElementById('kaiming-svg').innerHTML = svg;
+}
+
+function setInitPreset(mode) {
+  const fanIn = parseInt(kFanIn.value, 10);
+  if (mode === 'raw') kStd.value = 1.0;
+  if (mode === 'sqrt') kStd.value = (1.0 / Math.sqrt(fanIn)).toFixed(3);
+  if (mode === 'kaiming') kStd.value = ((5 / 3) / Math.sqrt(fanIn)).toFixed(3);
+  renderKaiming();
+}
+
+kFanIn.addEventListener('input', renderKaiming);
+kStd.addEventListener('input', renderKaiming);
+renderKaiming();
+
+
+/* =========================================================
+   2. Interactive BatchNorm Step-by-Step Table
+   ========================================================= */
+const rawBatch = [-12.0, -4.0, 8.0, 16.0];
+const bMean = rawBatch.reduce((a, b) => a + b, 0) / rawBatch.length; // 2.0
+const bStd = Math.sqrt(rawBatch.reduce((a, b) => a + (b - bMean) ** 2, 0) / rawBatch.length);
+
+const bnG = document.getElementById('bn-g');
+const bnB = document.getElementById('bn-b');
+
+function renderBN() {
+  const g = parseFloat(bnG.value);
+  const b = parseFloat(bnB.value);
+  document.getElementById('bn-g-lbl').textContent = g.toFixed(1);
+  document.getElementById('bn-b-lbl').textContent = b.toFixed(1);
+
+  const tbody = document.getElementById('bn-table');
+  tbody.innerHTML = rawBatch.map((h, i) => {
+    const tRaw = Math.tanh(h);
+    const gradRaw = 1 - tRaw * tRaw;
+
+    const norm = (h - bMean) / (bStd + 1e-5);
+    const bnOut = g * norm + b;
+    const tBN = Math.tanh(bnOut);
+    const gradBN = 1 - tBN * tBN;
+
+    const healthy = gradBN > 0.15;
+    return `
+      <tr>
+        <td><b>样本 ${i + 1}</b></td>
+        <td class="mono">${h >= 0 ? '+' : ''}${h.toFixed(1)}</td>
+        <td class="mono" style="color:var(--bwd)">${tRaw.toFixed(4)} <span style="font-size:11.5px;">(梯度=${gradRaw.toFixed(4)} 💀)</span></td>
+        <td class="mono" style="color:var(--fwd)">${norm >= 0 ? '+' : ''}${norm.toFixed(2)}</td>
+        <td class="mono" style="color:var(--accent); font-weight:700;">${bnOut >= 0 ? '+' : ''}${bnOut.toFixed(2)}</td>
+        <td class="mono" style="color:${healthy ? 'var(--upd)' : 'var(--bwd)'}; font-weight:700;">
+          ${tBN.toFixed(3)} <span style="font-size:11.5px;">(梯度=${gradBN.toFixed(3)} ${healthy ? '✅' : '⚠️'})</span>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function resetBN() {
+  bnG.value = 1.0;
+  bnB.value = 0.0;
+  renderBN();
+}
+
+bnG.addEventListener('input', renderBN);
+bnB.addEventListener('input', renderBN);
+renderBN();
+
+/* Sidebar active link highlight */
+const sections = document.querySelectorAll('section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+
+</div>

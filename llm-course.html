@@ -1,128 +1,338 @@
 ---
 title: LLM 系列课程
-subtitle: 跟着 Karpathy 从零造出大模型：手写代码、直觉图解与视频复盘
+subtitle: 跟着 Karpathy 从零造出大模型：交互式笔记、手写代码与语音总结视频
 permalink: /llm-course/
-css:
-  - "/css/course.css"
 ---
 
-<div class="course-shell">
-  <p class="course-intro">这是一套从零重构的 LLM 学习笔记，以 Andrej Karpathy 的 <em>Neural Networks: Zero to Hero</em> 为主线。不再堆砌抽象定义和编造的示意数字，而是每一课都从真实代码和真实“翻车现场”出发，亲手把一个语言模型一步步搭出来。</p>
+<style>
+.llm-v2 {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --soft: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #475569;
+  --light: #64748b;
+  --blue: #2563eb;
+  --blue-bg: #eff6ff;
+  --purple: #7c3aed;
+  --purple-bg: #f5f3ff;
+  --teal: #0d9488;
+  --teal-bg: #f0fdfa;
+  --green: #059669;
+  --green-bg: #ecfdf5;
+  max-width: 960px;
+  margin: 0 auto;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+}
+.llm-v2 p { text-indent: 0 !important; }
+.llm-hero {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #1e3a8a 100%);
+  color: #fff;
+  border-radius: 18px;
+  padding: 32px 34px;
+  margin-bottom: 26px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .12);
+}
+.llm-hero-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .14);
+  border: 1px solid rgba(255, 255, 255, .22);
+  color: #bfdbfe;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  margin-bottom: 12px;
+}
+.llm-hero h2 {
+  margin: 0 0 10px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font-family: inherit !important;
+  font-size: 26px !important;
+  color: #fff !important;
+  line-height: 1.35;
+}
+.llm-hero p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.llm-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 0 0 38px;
+}
+.llm-stat {
+  padding: 18px 16px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+}
+.llm-stat strong {
+  display: block;
+  font-size: 28px;
+  line-height: 1.2;
+  color: var(--blue);
+}
+.llm-stat span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.llm-phase { margin: 40px 0; }
+.llm-phase-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.llm-phase-no {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #fff;
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 15px;
+  font-weight: 700;
+}
+.llm-phase-head h3 {
+  margin: 0 0 3px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font-family: inherit !important;
+  font-size: 20px !important;
+  color: var(--text);
+}
+.llm-phase-head p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.llm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.llm-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 162px;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+a.llm-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--blue);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, .10);
+}
+.llm-card.is-planned {
+  background: #f8fafc;
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--muted);
+}
+.llm-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.llm-no {
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--blue);
+}
+.llm-card.is-purple .llm-no { color: var(--purple); }
+.llm-card.is-teal .llm-no { color: var(--teal); }
+.llm-card.is-planned .llm-no { color: var(--light); }
+.llm-tag {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+.llm-card h4 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--text);
+}
+.llm-card.is-planned h4 { color: var(--muted); }
+.llm-card p {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.llm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--light);
+}
+.llm-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+.llm-card.is-published .llm-status { color: var(--green); }
+.llm-card.is-published .llm-status::before { background: var(--green); }
+.llm-foot {
+  margin: 40px 0 10px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+@media (max-width: 740px) {
+  .llm-stats, .llm-grid { grid-template-columns: 1fr; }
+  .llm-hero { padding: 24px 20px; }
+}
+</style>
 
-  <div class="course-manifesto">
-    <strong>阅读与学习方式（纸墨实验室）：</strong>每一课都包含四个部分——<strong>真实最小代码实验</strong>、<strong>可动手调节的交互实验台</strong>、<strong>可折叠的数学推导</strong>，以及一条 <strong>3 分钟以内的纸墨风总结视频</strong>。旧版 24 篇大纲式文章已归档下架，本路线将逐课精修更新。
+<div class="llm-v2">
+  <div class="llm-hero">
+    <span class="llm-hero-badge">Neural Networks: Zero to Hero · 交互式复习笔记</span>
+    <h2>从零造出大模型：每一课都能动手调参、配 1 分钟语音总结</h2>
+    <p>以 Andrej Karpathy 的经典课程为主线，用统一的颜色编码（蓝 = 前向 data / 红 = 反向 grad / 绿 = 参数更新）+ 可互动计算图 + 语音讲解视频，把每个核心原理真正拆透。</p>
   </div>
 
-  <div class="course-stats">
-    <div class="course-stat"><strong>8</strong><span>节主线课程</span></div>
-    <div class="course-stat"><strong>3</strong><span>个递进阶段</span></div>
-    <div class="course-stat"><strong>1 / 8</strong><span>篇已精修发布</span></div>
+  <div class="llm-stats">
+    <div class="llm-stat"><strong>8</strong><span>节主线课程</span></div>
+    <div class="llm-stat"><strong>3 / 8</strong><span>课已发布（含交互与视频）</span></div>
+    <div class="llm-stat"><strong>100%</strong><span>真实代码与交互实验</span></div>
   </div>
 
-  <section class="course-phase">
-    <div class="phase-head">
-      <span class="phase-no">01</span>
+  <section class="llm-phase">
+    <div class="llm-phase-head">
+      <span class="llm-phase-no">01</span>
       <div>
-        <h2>让数字自己学会变好</h2>
-        <p>不靠框架黑盒，亲手写一个自动微分引擎和第一个字符级语言模型。</p>
+        <h3>底层引擎与第一个语言模型</h3>
+        <p>手写自动微分、写出 Bigram 语言模型，并亲手治好深层网络的梯度消失与饱和。</p>
       </div>
     </div>
-    <div class="course-grid">
-      <a class="lesson-card is-published" href="/2026-12-13-从零手写自动微分-micrograd/">
+    <div class="llm-grid">
+      <a class="llm-card is-published" href="/llm-01-micrograd/">
         <div>
-          <div class="lesson-meta"><span class="lesson-no">LESSON 01</span><span class="lesson-ref">micrograd</span></div>
-          <h3>从零手写自动微分：神经网络到底怎么“改参数”？</h3>
-          <p class="lesson-desc">用 80 行 Python 造出 micrograd，在计算图上亲眼看见前向求值与反向传播如何协同工作。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 01</span><span class="llm-tag">micrograd</span></div>
+          <h4>从零手写 Micrograd：彻底搞懂反向传播与参数更新</h4>
+          <p>用 80 行 Python 造出自动微分引擎，亲手“推一下”感受梯度，逐步追踪单神经元反传与训练闭环。</p>
         </div>
-        <span class="lesson-status">已发布 · 含交互实验台与总结视频</span>
+        <span class="llm-status">已发布 · 含多步交互实验与语音总结视频</span>
       </a>
 
-      <div class="lesson-card is-planned">
+      <a class="llm-card is-published is-purple" href="/llm-02-makemore-bigram/">
         <div>
-          <div class="lesson-meta"><span class="lesson-no">LESSON 02</span><span class="lesson-ref">makemore · Bigram</span></div>
-          <h3>从数频率到神经网络：模型怎样学会猜下一个字？</h3>
-          <p class="lesson-desc">先用统计表数出字符概率，再换成单层神经网络，看懂 Cross-Entropy Loss 的真实含义。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 02</span><span class="llm-tag">makemore · Bigram</span></div>
+          <h4>Makemore Part 1：从“数数查表”到第一个神经网络语言模型</h4>
+          <p>统计查表与单层神经网络两条路线殊途同归，4 步推导出 NLL Loss，亲眼看梯度下降长成概率表。</p>
         </div>
-        <span class="lesson-status">规划中 · 待更新</span>
-      </div>
+        <span class="llm-status">已发布 · 含实时训练实验与语音总结视频</span>
+      </a>
 
-      <div class="lesson-card is-planned">
+      <a class="llm-card is-published is-teal" href="/llm-03-makemore-batchnorm/">
         <div>
-          <div class="lesson-meta"><span class="lesson-no">LESSON 03</span><span class="lesson-ref">makemore · MLP</span></div>
-          <h3>给字符加上“语义空间”：Embedding 到底学到了什么？</h3>
-          <p class="lesson-desc">把离散字符映射进连续向量空间，跑出可视化结果，亲眼看到元音与辅音自动聚团。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 03</span><span class="llm-tag">Activations &amp; BN</span></div>
+          <h4>激活值、梯度流与 BatchNorm：为什么深层网络会“训不动”？</h4>
+          <p>亲手复现曲棍球棒曲线与 Tanh 饱和死亡神经元，体验 Kaiming 初始化与 BatchNorm 如何救活深层网络。</p>
         </div>
-        <span class="lesson-status">规划中 · 待更新</span>
-      </div>
+        <span class="llm-status">已发布 · 含分布诊断实验与语音总结视频</span>
+      </a>
 
-      <div class="lesson-card is-planned">
+      <div class="llm-card is-planned">
         <div>
-          <div class="lesson-meta"><span class="lesson-no">LESSON 04</span><span class="lesson-ref">Activations &amp; BN</span></div>
-          <h3>为什么网络一深就训不动？复现梯度消失与 BatchNorm</h3>
-          <p class="lesson-desc">亲手复现初始化翻车和 tanh 饱和，用激活分布直方图看懂归一化在救什么。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 04</span><span class="llm-tag">makemore · MLP</span></div>
+          <h4>给字符加上“语义空间”：Embedding 与多层感知机语言模型</h4>
+          <p>把离散字符映射进连续向量空间，跑出 2D 嵌入可视化，亲眼看到元音与辅音自动聚团。</p>
         </div>
-        <span class="lesson-status">规划中 · 待更新</span>
+        <span class="llm-status">规划中 · 待更新</span>
       </div>
     </div>
   </section>
 
-  <section class="course-phase">
-    <div class="phase-head">
-      <span class="phase-no">02</span>
+  <section class="llm-phase">
+    <div class="llm-phase-head">
+      <span class="llm-phase-no">02</span>
       <div>
-        <h2>亲手拼出 Transformer 与分词器</h2>
-        <p>突破定长窗口的局限，从零写出 Self-Attention、GPT 主干与 BPE 分词算法。</p>
+        <h3>亲手拼出 Transformer 与分词器</h3>
+        <p>突破定长上下文窗口，从零实现 WaveNet、Self-Attention、nanoGPT 与 BPE 分词算法。</p>
       </div>
     </div>
-    <div class="course-grid">
-      <div class="lesson-card is-planned">
+    <div class="llm-grid">
+      <div class="llm-card is-planned">
         <div>
-          <div class="lesson-meta"><span class="lesson-no">LESSON 05</span><span class="lesson-ref">makemore · WaveNet</span></div>
-          <h3>让模型看见更长上下文：从平铺拼接到层级融合</h3>
-          <p class="lesson-desc">为什么不能一口气把所有历史拼在一起？用树状层级结构感受序列建模的瓶颈。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 05</span><span class="llm-tag">makemore · WaveNet</span></div>
+          <h4>让模型看见更长上下文：从平铺拼接到层级融合</h4>
+          <p>为什么不能一口气把所有历史拼在一起？用树状层级结构感受序列建模的瓶颈。</p>
         </div>
-        <span class="lesson-status">规划中 · 待更新</span>
+        <span class="llm-status">规划中 · 待更新</span>
       </div>
 
-      <div class="lesson-card is-planned">
+      <div class="llm-card is-planned">
         <div>
-          <div class="lesson-meta"><span class="lesson-no">LESSON 06</span><span class="lesson-ref">nanoGPT</span></div>
-          <h3>亲手造一个 GPT：Self-Attention 与 Transformer Block</h3>
-          <p class="lesson-desc">从“加权平均历史信息”出发，一步步推导出 QKV、多头注意力、残差连接与 LayerNorm。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 06</span><span class="llm-tag">nanoGPT</span></div>
+          <h4>亲手造一个 GPT：Self-Attention 与 Transformer Block</h4>
+          <p>从“加权平均历史信息”出发，一步步推导出 QKV、多头注意力、残差连接与 LayerNorm。</p>
         </div>
-        <span class="lesson-status">规划中 · 待更新</span>
+        <span class="llm-status">规划中 · 待更新</span>
       </div>
 
-      <div class="lesson-card is-planned">
+      <div class="llm-card is-planned">
         <div>
-          <div class="lesson-meta"><span class="lesson-no">LESSON 07</span><span class="lesson-ref">minbpe</span></div>
-          <h3>模型眼里没有“字”，只有 Token：手写 BPE 分词算法</h3>
-          <p class="lesson-desc">从 UTF-8 字节流开始手写 BPE，顺带解开大模型数不清字母、算不好算术的真正原因。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 07</span><span class="llm-tag">minbpe</span></div>
+          <h4>模型眼里没有“字”，只有 Token：手写 BPE 分词算法</h4>
+          <p>从 UTF-8 字节流手写 BPE，顺带解开大模型数不清字母、算不好算术的真正原因。</p>
         </div>
-        <span class="lesson-status">规划中 · 待更新</span>
+        <span class="llm-status">规划中 · 待更新</span>
       </div>
-    </div>
-  </section>
 
-  <section class="course-phase">
-    <div class="phase-head">
-      <span class="phase-no">03</span>
-      <div>
-        <h2>放大到真实大模型</h2>
-        <p>把玩具代码变成真正可复现、可推理、可调参的语言模型。</p>
-      </div>
-    </div>
-    <div class="course-grid">
-      <div class="lesson-card is-planned">
+      <div class="llm-card is-planned">
         <div>
-          <div class="lesson-meta"><span class="lesson-no">LESSON 08</span><span class="lesson-ref">GPT-2 · Decoding</span></div>
-          <h3>迈向 GPT-2：训练加速、采样旋钮与 KV Cache</h3>
-          <p class="lesson-desc">把 nanoGPT 放大到真实规模，并用实测数据看懂 Temperature、Top-P 与推理加速。</p>
+          <div class="llm-card-top"><span class="llm-no">LESSON 08</span><span class="llm-tag">GPT-2 · Decoding</span></div>
+          <h4>迈向真实大模型：GPT-2 复现、采样旋钮与 KV Cache</h4>
+          <p>把 nanoGPT 放大到真实规模，用实测数据看懂 Temperature、Top-P 与推理加速。</p>
         </div>
-        <span class="lesson-status">规划中 · 待更新</span>
+        <span class="llm-status">规划中 · 待更新</span>
       </div>
     </div>
   </section>
 
-  <p class="course-footnote">说明：第一季聚焦 Karpathy <em>Zero to Hero</em> 主线，把最核心的底层直觉和代码彻底打透；完成后再开启第二季（RoPE、GQA、MoE、SFT 与对齐）。</p>
+  <div class="llm-foot">
+    <strong>更新说明：</strong>旧版 24 篇大纲式 LLM 课程已安全归档下架；新版将按 Karpathy <em>Zero to Hero</em> 路线逐课精修，每课配套交互式计算实验与 1 分钟中文语音总结视频。
+  </div>
 </div>
