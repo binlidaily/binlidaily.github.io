@@ -1,93 +1,128 @@
 ---
 title: LLM 系列课程
-subtitle: 从一句话进入模型，到亲手训练与部署
+subtitle: 跟着 Karpathy 从零造出大模型：手写代码、直觉图解与视频复盘
 permalink: /llm-course/
+css:
+  - "/css/course.css"
 ---
 
-<style>
-.llm-course { --ink:#17263d; --muted:#68768a; --line:#dce5ef; --blue:#2867d8; --soft:#f4f8fd; max-width: 920px; margin: 0 auto; color:var(--ink); }
-.course-lead { margin: 0 0 32px; font-size: 18px; line-height: 1.9; color:#40516a; }
-.course-overview { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:26px 0 42px; }
-.course-stat { padding:20px; text-align:center; border:1px solid var(--line); border-radius:16px; background:linear-gradient(145deg,#fff,var(--soft)); }
-.course-stat strong { display:block; color:var(--blue); font-size:30px; line-height:1.15; }
-.course-stat span { color:var(--muted); font-size:14px; }
-.course-phase { margin:44px 0; }
-.phase-head { display:flex; gap:16px; align-items:flex-start; margin-bottom:18px; }
-.phase-no { flex:0 0 auto; display:grid; place-items:center; width:48px; height:48px; border-radius:15px; color:#fff; background:linear-gradient(135deg,#3278e8,#174aab); font-weight:700; }
-.phase-head h2 { margin:0 0 4px; font-size:24px; }
-.phase-head p { margin:0; color:var(--muted); font-size:15px; }
-.course-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.course-item { position:relative; display:block; min-height:112px; padding:19px 18px 17px 64px; border:1px solid var(--line); border-radius:15px; background:#fff; color:var(--ink); text-decoration:none!important; transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease; }
-a.course-item:hover { transform:translateY(-2px); border-color:#91b8ef; box-shadow:0 10px 26px rgba(35,83,148,.12); }
-.lesson-no { position:absolute; left:18px; top:18px; display:grid; place-items:center; width:32px; height:32px; border-radius:10px; color:var(--blue); background:#eaf2ff; font-weight:700; font-size:13px; }
-.course-item h3 { margin:0 0 11px; font-size:16px; line-height:1.55; }
-.course-status { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
-.course-status::before { content:""; width:7px; height:7px; border-radius:50%; background:#a9b4c2; }
-.is-published .course-status { color:#147449; }
-.is-published .course-status::before { background:#20a66a; }
-.is-current { border-color:#e7bd62; background:#fffbf1; }
-.is-current .course-status { color:#9a6500; }
-.is-current .course-status::before { background:#e5a51f; }
-.course-note { margin:42px 0 8px; padding:18px 20px; border-left:4px solid var(--blue); border-radius:0 12px 12px 0; background:var(--soft); color:#536278; line-height:1.75; }
-@media (max-width:700px) { .course-overview { grid-template-columns:1fr; } .course-list { grid-template-columns:1fr; } .phase-head h2 { font-size:21px; } }
-</style>
+<div class="course-shell">
+  <p class="course-intro">这是一套从零重构的 LLM 学习笔记，以 Andrej Karpathy 的 <em>Neural Networks: Zero to Hero</em> 为主线。不再堆砌抽象定义和编造的示意数字，而是每一课都从真实代码和真实“翻车现场”出发，亲手把一个语言模型一步步搭出来。</p>
 
-<div class="llm-course">
-  <p class="course-lead">这是一条从直觉到实践的 LLM 学习路线。每一课只回答一个核心问题，尽量用简单的例子把概念讲清楚；已发布的课程可以直接点击阅读。</p>
+  <div class="course-manifesto">
+    <strong>阅读与学习方式（纸墨实验室）：</strong>每一课都包含四个部分——<strong>真实最小代码实验</strong>、<strong>可动手调节的交互实验台</strong>、<strong>可折叠的数学推导</strong>，以及一条 <strong>3 分钟以内的纸墨风总结视频</strong>。旧版 24 篇大纲式文章已归档下架，本路线将逐课精修更新。
+  </div>
 
-  <div class="course-overview">
-    <div class="course-stat"><strong>24</strong><span>节课程</span></div>
-    <div class="course-stat"><strong>4</strong><span>个学习阶段</span></div>
-    <div class="course-stat"><strong>24</strong><span>篇已发布</span></div>
+  <div class="course-stats">
+    <div class="course-stat"><strong>8</strong><span>节主线课程</span></div>
+    <div class="course-stat"><strong>3</strong><span>个递进阶段</span></div>
+    <div class="course-stat"><strong>1 / 8</strong><span>篇已精修发布</span></div>
   </div>
 
   <section class="course-phase">
-    <div class="phase-head"><span class="phase-no">01</span><div><h2>建立整体认识</h2><p>先看懂模型怎样工作，再理解一次训练怎样发生。</p></div></div>
-    <div class="course-list">
-      <a class="course-item is-published" href="/2026-09-23-一句话进入-LLM-后到底发生了什么/"><span class="lesson-no">01</span><h3>一句话进入 LLM 后，到底发生了什么？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-01-Attention-为什么能让-Token-彼此看见/"><span class="lesson-no">02</span><h3>Attention 为什么能让 Token 彼此“看见”？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-02-大模型是怎样学会预测下一个-Token-的/"><span class="lesson-no">03</span><h3>大模型怎样学会预测下一个 Token？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-02-训练数据是怎样送进-GPU-的/"><span class="lesson-no">04</span><h3>训练数据怎样送进 GPU？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-训练大模型为什么这么吃显存/"><span class="lesson-no">05</span><h3>训练大模型为什么这么吃显存？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-一张GPU放不下模型时多张GPU怎么分工/"><span class="lesson-no">06</span><h3>一张 GPU 放不下时，多张 GPU 怎么分工？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-FP32-FP16-BF16和混合精度有什么区别/"><span class="lesson-no">07</span><h3>FP32、FP16、BF16 和混合精度有什么区别？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-从零实现一次完整训练循环/"><span class="lesson-no">08</span><h3>从零实现一次完整训练循环</h3><span class="course-status">已发布 · 阅读课程</span></a>
+    <div class="phase-head">
+      <span class="phase-no">01</span>
+      <div>
+        <h2>让数字自己学会变好</h2>
+        <p>不靠框架黑盒，亲手写一个自动微分引擎和第一个字符级语言模型。</p>
+      </div>
+    </div>
+    <div class="course-grid">
+      <a class="lesson-card is-published" href="/2026-12-13-从零手写自动微分-micrograd/">
+        <div>
+          <div class="lesson-meta"><span class="lesson-no">LESSON 01</span><span class="lesson-ref">micrograd</span></div>
+          <h3>从零手写自动微分：神经网络到底怎么“改参数”？</h3>
+          <p class="lesson-desc">用 80 行 Python 造出 micrograd，在计算图上亲眼看见前向求值与反向传播如何协同工作。</p>
+        </div>
+        <span class="lesson-status">已发布 · 含交互实验台与总结视频</span>
+      </a>
+
+      <div class="lesson-card is-planned">
+        <div>
+          <div class="lesson-meta"><span class="lesson-no">LESSON 02</span><span class="lesson-ref">makemore · Bigram</span></div>
+          <h3>从数频率到神经网络：模型怎样学会猜下一个字？</h3>
+          <p class="lesson-desc">先用统计表数出字符概率，再换成单层神经网络，看懂 Cross-Entropy Loss 的真实含义。</p>
+        </div>
+        <span class="lesson-status">规划中 · 待更新</span>
+      </div>
+
+      <div class="lesson-card is-planned">
+        <div>
+          <div class="lesson-meta"><span class="lesson-no">LESSON 03</span><span class="lesson-ref">makemore · MLP</span></div>
+          <h3>给字符加上“语义空间”：Embedding 到底学到了什么？</h3>
+          <p class="lesson-desc">把离散字符映射进连续向量空间，跑出可视化结果，亲眼看到元音与辅音自动聚团。</p>
+        </div>
+        <span class="lesson-status">规划中 · 待更新</span>
+      </div>
+
+      <div class="lesson-card is-planned">
+        <div>
+          <div class="lesson-meta"><span class="lesson-no">LESSON 04</span><span class="lesson-ref">Activations &amp; BN</span></div>
+          <h3>为什么网络一深就训不动？复现梯度消失与 BatchNorm</h3>
+          <p class="lesson-desc">亲手复现初始化翻车和 tanh 饱和，用激活分布直方图看懂归一化在救什么。</p>
+        </div>
+        <span class="lesson-status">规划中 · 待更新</span>
+      </div>
     </div>
   </section>
 
   <section class="course-phase">
-    <div class="phase-head"><span class="phase-no">02</span><div><h2>拆开 Transformer</h2><p>进入模型内部，理解关键组件为什么这样设计。</p></div></div>
-    <div class="course-list">
-      <a class="course-item is-published" href="/2026-10-03-一个Transformer-Block内部到底有什么/"><span class="lesson-no">09</span><h3>一个 Transformer Block 内部到底有什么？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-Residual-LayerNorm和RMSNorm为什么重要/"><span class="lesson-no">10</span><h3>Residual、LayerNorm 和 RMSNorm 为什么重要？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-位置编码模型如何知道Token的顺序/"><span class="lesson-no">11</span><h3>位置编码：模型如何知道 Token 的顺序？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-RoPE是怎样把位置信息放进Attention的/"><span class="lesson-no">12</span><h3>RoPE 是怎样把位置信息放进 Attention 的？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-MHA-MQA-GQA和MLA有什么区别/"><span class="lesson-no">13</span><h3>MHA、MQA、GQA 和 MLA 有什么区别？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-FFN-SwiGLU与模型的知识存储/"><span class="lesson-no">14</span><h3>FFN、SwiGLU 与模型的“知识存储”</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-MoE为什么只激活一部分专家/"><span class="lesson-no">15</span><h3>MoE：为什么只激活一部分专家？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-FlashAttention为什么更快更省显存/"><span class="lesson-no">16</span><h3>FlashAttention 为什么更快、更省显存？</h3><span class="course-status">已发布 · 阅读课程</span></a>
+    <div class="phase-head">
+      <span class="phase-no">02</span>
+      <div>
+        <h2>亲手拼出 Transformer 与分词器</h2>
+        <p>突破定长窗口的局限，从零写出 Self-Attention、GPT 主干与 BPE 分词算法。</p>
+      </div>
+    </div>
+    <div class="course-grid">
+      <div class="lesson-card is-planned">
+        <div>
+          <div class="lesson-meta"><span class="lesson-no">LESSON 05</span><span class="lesson-ref">makemore · WaveNet</span></div>
+          <h3>让模型看见更长上下文：从平铺拼接到层级融合</h3>
+          <p class="lesson-desc">为什么不能一口气把所有历史拼在一起？用树状层级结构感受序列建模的瓶颈。</p>
+        </div>
+        <span class="lesson-status">规划中 · 待更新</span>
+      </div>
+
+      <div class="lesson-card is-planned">
+        <div>
+          <div class="lesson-meta"><span class="lesson-no">LESSON 06</span><span class="lesson-ref">nanoGPT</span></div>
+          <h3>亲手造一个 GPT：Self-Attention 与 Transformer Block</h3>
+          <p class="lesson-desc">从“加权平均历史信息”出发，一步步推导出 QKV、多头注意力、残差连接与 LayerNorm。</p>
+        </div>
+        <span class="lesson-status">规划中 · 待更新</span>
+      </div>
+
+      <div class="lesson-card is-planned">
+        <div>
+          <div class="lesson-meta"><span class="lesson-no">LESSON 07</span><span class="lesson-ref">minbpe</span></div>
+          <h3>模型眼里没有“字”，只有 Token：手写 BPE 分词算法</h3>
+          <p class="lesson-desc">从 UTF-8 字节流开始手写 BPE，顺带解开大模型数不清字母、算不好算术的真正原因。</p>
+        </div>
+        <span class="lesson-status">规划中 · 待更新</span>
+      </div>
     </div>
   </section>
 
   <section class="course-phase">
-    <div class="phase-head"><span class="phase-no">03</span><div><h2>理解推理与部署</h2><p>从生成策略到推理加速，看懂模型在线上怎样运行。</p></div></div>
-    <div class="course-list">
-      <a class="course-item is-published" href="/2026-10-03-Temperature-Top-K-Top-P怎样改变生成结果/"><span class="lesson-no">17</span><h3>Temperature、Top-K、Top-P 怎样改变生成结果？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-KV-Cache为什么能加速逐Token生成/"><span class="lesson-no">18</span><h3>KV Cache 为什么能加速逐 Token 生成？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-Prefill与Decode推理为什么分成两个阶段/"><span class="lesson-no">19</span><h3>Prefill 与 Decode：推理为什么分成两个阶段？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-量化INT8-INT4到底损失了什么/"><span class="lesson-no">20</span><h3>量化：INT8、INT4 到底损失了什么？</h3><span class="course-status">已发布 · 阅读课程</span></a>
+    <div class="phase-head">
+      <span class="phase-no">03</span>
+      <div>
+        <h2>放大到真实大模型</h2>
+        <p>把玩具代码变成真正可复现、可推理、可调参的语言模型。</p>
+      </div>
+    </div>
+    <div class="course-grid">
+      <div class="lesson-card is-planned">
+        <div>
+          <div class="lesson-meta"><span class="lesson-no">LESSON 08</span><span class="lesson-ref">GPT-2 · Decoding</span></div>
+          <h3>迈向 GPT-2：训练加速、采样旋钮与 KV Cache</h3>
+          <p class="lesson-desc">把 nanoGPT 放大到真实规模，并用实测数据看懂 Temperature、Top-P 与推理加速。</p>
+        </div>
+        <span class="lesson-status">规划中 · 待更新</span>
+      </div>
     </div>
   </section>
 
-  <section class="course-phase">
-    <div class="phase-head"><span class="phase-no">04</span><div><h2>微调、对齐与项目</h2><p>把前面的知识连起来，完成一次可以落地的模型实践。</p></div></div>
-    <div class="course-list">
-      <a class="course-item is-published" href="/2026-10-03-SFT怎样把基础模型训练成聊天助手/"><span class="lesson-no">21</span><h3>SFT：怎样把基础模型训练成聊天助手？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-LoRA与QLoRA普通显卡怎样微调模型/"><span class="lesson-no">22</span><h3>LoRA 与 QLoRA：普通显卡怎样微调模型？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-RLHF-DPO与偏好对齐到底在做什么/"><span class="lesson-no">23</span><h3>RLHF、DPO 与偏好对齐到底在做什么？</h3><span class="course-status">已发布 · 阅读课程</span></a>
-      <a class="course-item is-published" href="/2026-10-03-终期项目训练评估并部署一个小型语言模型/"><span class="lesson-no">24</span><h3>终期项目：训练、评估并部署一个小型语言模型</h3><span class="course-status">已发布 · 阅读课程</span></a>
-    </div>
-  </section>
-
-  <p class="course-note">全套 24 课已经发布。可以按顺序学习，也可以从当前最关心的主题直接进入。</p>
+  <p class="course-footnote">说明：第一季聚焦 Karpathy <em>Zero to Hero</em> 主线，把最核心的底层直觉和代码彻底打透；完成后再开启第二季（RoPE、GQA、MoE、SFT 与对齐）。</p>
 </div>

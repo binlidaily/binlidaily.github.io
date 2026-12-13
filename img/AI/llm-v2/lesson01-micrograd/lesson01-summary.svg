@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400">
+  <defs>
+    <pattern id="dots2" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#24231f" fill-opacity="0.08"/>
+    </pattern>
+  </defs>
+
+  <rect width="960" height="400" rx="10" fill="#fbfaf7"/>
+  <rect width="960" height="400" rx="10" fill="url(#dots2)"/>
+  <rect x="1" y="1" width="958" height="398" rx="9" fill="none" stroke="#ddd7cc" stroke-width="1.5"/>
+
+  <text x="32" y="40" font-family="-apple-system, PingFang SC, sans-serif" font-size="13" font-weight="700" fill="#9b4f36" letter-spacing="1.5">LESSON 01 · 一图带走 MICROGRAD</text>
+  <text x="928" y="40" text-anchor="end" font-family="SFMono-Regular, Menlo, monospace" font-size="12" fill="#716e66">Know Thyself · 纸墨实验室</text>
+  <line x1="32" y1="54" x2="928" y2="54" stroke="#ddd7cc"/>
+
+  <!-- Card 1 -->
+  <g transform="translate(32, 74)">
+    <rect width="436" height="136" rx="8" fill="#f6f3ed" stroke="#ddd7cc"/>
+    <text x="18" y="30" font-family="SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#9b4f36">01 / VALUE 节点</text>
+    <text x="18" y="56" font-family="-apple-system, PingFang SC, sans-serif" font-size="16" font-weight="700" fill="#24231f">每个数都背着“账本”和“回传规则”</text>
+    <text x="18" y="84" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">• data：前向算出来的数值</text>
+    <text x="18" y="106" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">• grad：我微调一点，最终 Loss 会变多少</text>
+    <text x="18" y="126" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#2f6b69">• _prev &amp; _backward：记住父节点和局部求导公式</text>
+  </g>
+
+  <!-- Card 2 -->
+  <g transform="translate(492, 74)">
+    <rect width="436" height="136" rx="8" fill="#f6f3ed" stroke="#ddd7cc"/>
+    <text x="18" y="30" font-family="SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#2f6b69">02 / 三条局部规则</text>
+    <text x="18" y="56" font-family="-apple-system, PingFang SC, sans-serif" font-size="16" font-weight="700" fill="#24231f">再复杂的网络，拆开也只是基本运算</text>
+    <text x="18" y="84" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">• 加法 (+)：梯度原样分发给两边（路由器）</text>
+    <text x="18" y="106" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">• 乘法 (×)：把对方的值乘上游梯度（互换倍率）</text>
+    <text x="18" y="126" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">• tanh：按 (1 - out²) 缩放，饱和时梯度归零</text>
+  </g>
+
+  <!-- Card 3 -->
+  <g transform="translate(32, 232)">
+    <rect width="436" height="136" rx="8" fill="#f6f3ed" stroke="#ddd7cc"/>
+    <text x="18" y="30" font-family="SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#24231f">03 / 训练闭环</text>
+    <text x="18" y="56" font-family="-apple-system, PingFang SC, sans-serif" font-size="16" font-weight="700" fill="#24231f">拓扑排序从尾到头，四步循环降 Loss</text>
+    <text x="18" y="84" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">① 前向算 Loss → ② 清零旧梯度 (zero_grad)</text>
+    <text x="18" y="106" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">③ loss.backward() 反向算每个参数的梯度</text>
+    <text x="18" y="126" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#2f6b69">④ p.data += -lr * p.grad（41 参数 25 步：5.23 → 0.067）</text>
+  </g>
+
+  <!-- Card 4 -->
+  <g transform="translate(492, 232)">
+    <rect width="436" height="136" rx="8" fill="#fffaf3" stroke="#9b4f36" stroke-width="1.4"/>
+    <text x="18" y="30" font-family="SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#9b4f36">04 / 两个必踩经典坑（因果相连）</text>
+    <text x="18" y="56" font-family="-apple-system, PingFang SC, sans-serif" font-size="16" font-weight="700" fill="#24231f">为什么必须写 +=，又为什么必须清零？</text>
+    <text x="18" y="84" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">• 坑 1：b = a + a 用了两次 a，写 = 会丢掉一半梯度，必须 +=</text>
+    <text x="18" y="106" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#4f4c45">• 坑 2：正因写了 +=，新一轮不 zero_grad 旧梯度会叠加爆炸</text>
+    <text x="18" y="126" font-family="-apple-system, PingFang SC, sans-serif" font-size="13.5" fill="#9b4f36">• PyTorch 的 autograd 本质完全一样，只是把标量换成张量</text>
+  </g>
+</svg>

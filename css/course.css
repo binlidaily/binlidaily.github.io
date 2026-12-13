@@ -1,0 +1,673 @@
+/* ==========================================================================
+   Editorial Ink Lab ("纸墨实验室") — Shared Course & Interactive Post Styles
+   Harmonized with Know Thyself's main.css warm paper & ink palette.
+   ========================================================================== */
+
+:root {
+  --teal: #2f6b69;
+  --teal-soft: #e3eeed;
+  --amber: #b07420;
+  --amber-soft: #f5ebd6;
+  --mono: "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+/* ---------- 1. Course Roadmap Shell (llm-course.html etc.) ---------- */
+.course-shell {
+  max-width: 860px;
+  margin: 0 auto;
+  color: var(--ink);
+}
+
+.course-intro {
+  margin: 0 0 28px;
+  font-size: 18px;
+  line-height: 1.9;
+  color: #46433d;
+}
+
+.course-manifesto {
+  margin: 0 0 34px;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1.85;
+  color: #4a4741;
+}
+
+.course-manifesto strong {
+  color: var(--ink);
+}
+
+.course-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 0 0 46px;
+}
+
+.course-stat {
+  padding: 18px 16px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.course-stat strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--accent);
+}
+
+.course-stat span {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--sans);
+  font-size: 13px;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+
+.course-phase {
+  margin: 48px 0;
+}
+
+.phase-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.phase-no {
+  flex: 0 0 auto;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.phase-head h2 {
+  margin: 0 0 4px;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--ink);
+  border: 0;
+  padding: 0;
+}
+
+.phase-head p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.course-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.lesson-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 148px;
+  padding: 20px 20px 18px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none !important;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+a.lesson-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 10px 26px rgba(36, 35, 31, .07);
+}
+
+.lesson-card.is-planned {
+  background: rgba(251, 250, 247, .55);
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.lesson-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: .06em;
+}
+
+.lesson-no {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.lesson-card.is-planned .lesson-no {
+  color: var(--muted);
+}
+
+.lesson-ref {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.lesson-card h3 {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.lesson-card.is-planned h3 {
+  color: #5b5851;
+}
+
+.lesson-desc {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.lesson-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.lesson-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b8b2a6;
+}
+
+.lesson-card.is-published .lesson-status {
+  color: var(--teal);
+}
+
+.lesson-card.is-published .lesson-status::before {
+  background: var(--teal);
+}
+
+.course-footnote {
+  margin: 44px 0 8px;
+  padding: 18px 22px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+/* ---------- 2. Post-level Reading Enhancements ---------- */
+.blog-post h2,
+.blog-post h3 {
+  scroll-margin-top: 88px;
+}
+
+.blog-post .ink-lab p,
+.blog-post .ink-callout p,
+.blog-post .ink-fold p,
+.blog-post .ink-figure p,
+.blog-post .ink-video p,
+.blog-post .ink-summary-strip p {
+  text-indent: 0;
+}
+
+/* Floating Editorial TOC */
+.ink-toc {
+  position: fixed;
+  top: 108px;
+  right: 22px;
+  z-index: 30;
+  font-family: var(--sans);
+}
+
+.ink-toc > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 38px;
+  margin-left: auto;
+  border: 1px solid rgba(36, 35, 31, .2);
+  border-radius: 99px;
+  background: var(--ink);
+  box-shadow: 0 8px 22px rgba(36, 35, 31, .16);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: .08em;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background .18s ease;
+}
+
+.ink-toc > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ink-toc[open] > summary,
+.ink-toc > summary:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ink-toc nav {
+  width: 268px;
+  margin-top: 10px;
+  padding: 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(251, 250, 247, .97);
+  box-shadow: 0 16px 40px rgba(36, 35, 31, .12);
+  backdrop-filter: blur(10px);
+}
+
+.ink-toc nav strong {
+  display: block;
+  padding: 2px 10px 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  letter-spacing: .06em;
+}
+
+.ink-toc nav a {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 5px;
+  color: #4f4c45;
+  font-size: 13.5px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.ink-toc nav a:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Lesson Header Breadcrumb Strip */
+.ink-lesson-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 28px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ink-lesson-banner a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ink-lesson-banner a:hover {
+  text-decoration: underline;
+}
+
+.ink-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ink-badge.is-teal {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+/* Editorial Callout */
+.ink-callout {
+  margin: 28px 0;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 16.5px;
+  line-height: 1.8;
+  color: #3a3833;
+}
+
+.ink-callout.is-teal {
+  border-left-color: var(--teal);
+  background: #f3f8f7;
+}
+
+.ink-callout.is-warn {
+  border-left-color: var(--amber);
+  background: #faf5ea;
+}
+
+.ink-callout-title {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--accent);
+}
+
+.ink-callout.is-teal .ink-callout-title { color: var(--teal); }
+.ink-callout.is-warn .ink-callout-title { color: var(--amber); }
+
+/* Collapsible Math / Code Deep Dive */
+.ink-fold {
+  margin: 26px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ink-fold > summary {
+  padding: 14px 20px;
+  font-family: var(--sans);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.ink-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ink-fold > summary::after {
+  content: "展开 ＋";
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.ink-fold[open] > summary {
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.ink-fold[open] > summary::after {
+  content: "收起 －";
+}
+
+.ink-fold-body {
+  padding: 18px 22px;
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+/* Interactive Ink Lab Container (Graph-paper texture) */
+.ink-lab {
+  margin: 32px 0;
+  padding: 24px 24px 22px;
+  border: 1px solid #d5cebf;
+  border-radius: 8px;
+  background-color: var(--surface);
+  background-image: radial-gradient(rgba(36, 35, 31, .08) 1px, transparent 1px);
+  background-size: 20px 20px;
+  box-shadow: 0 10px 28px rgba(36, 35, 31, .04);
+  font-family: var(--sans);
+}
+
+.ink-lab-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ink-lab-head h3 {
+  margin: 0 !important;
+  font-family: var(--display);
+  font-size: 20px !important;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ink-lab-tag {
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+
+.ink-lab-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(246, 243, 237, .92);
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.ink-lab-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.ink-lab-controls input[type="range"] {
+  width: 112px;
+  accent-color: var(--accent);
+}
+
+.ink-lab-controls code {
+  font-family: var(--mono);
+  font-size: 13px;
+  background: #ebe6dc;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.ink-lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.ink-btn {
+  padding: 8px 15px;
+  border: 1px solid #c9c1b2;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+
+.ink-btn:hover {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+
+.ink-btn.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.ink-btn.is-primary:hover {
+  background: #84412b;
+  border-color: #84412b;
+}
+
+.ink-btn.is-teal {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+
+.ink-btn.is-teal:hover {
+  background: #245654;
+}
+
+.ink-lab-log {
+  margin-top: 14px;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--teal);
+  border-radius: 5px;
+  background: rgba(251, 250, 247, .96);
+  font-size: 14px;
+  line-height: 1.7;
+  color: #35332e;
+}
+
+/* SVG Figure & Video Showcase */
+.ink-figure {
+  margin: 32px 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.ink-figure img {
+  margin: 0 auto;
+  border-radius: 4px;
+}
+
+.ink-figure figcaption {
+  margin-top: 12px;
+  text-align: center;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ink-video {
+  margin: 30px 0;
+  padding: 16px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgba(36, 35, 31, .06);
+}
+
+.ink-video-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ink-video video {
+  display: block;
+  width: 100%;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+/* Citations */
+.ink-refs {
+  padding-left: 1.6em;
+  font-size: 15px;
+  line-height: 1.75;
+  color: #4f4c45;
+}
+
+.ink-refs li {
+  margin-bottom: 10px;
+}
+
+/* Responsive */
+@media (max-width: 760px) {
+  .course-stats {
+    grid-template-columns: 1fr;
+  }
+  .course-grid {
+    grid-template-columns: 1fr;
+  }
+  .ink-toc {
+    top: auto;
+    right: 14px;
+    bottom: 16px;
+  }
+  .ink-toc nav {
+    position: absolute;
+    right: 0;
+    bottom: 48px;
+    max-height: 62vh;
+    overflow-y: auto;
+  }
+  .ink-lab {
+    padding: 16px;
+  }
+}
