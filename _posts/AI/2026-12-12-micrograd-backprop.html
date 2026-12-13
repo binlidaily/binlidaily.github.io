@@ -1,0 +1,1724 @@
+---
+layout: post
+title: "从零手写 Micrograd，理解反向传播与参数更新"
+subtitle: "Neural Networks: Zero to Hero 第一课 · 从单个神经元到训练一个小网络"
+excerpt: "沿计算图逐步追踪一次 backward，再动手调学习率，观察 21 个参数的小网络怎样学会预测。"
+tags: [神经网络, micrograd, 反向传播]
+author: 思成言
+permalink: /micrograd-backprop/
+---
+<style>
+.content-shell--post:has(#micrograd) {width:min(1600px, calc(100% - 24px))}
+#micrograd {
+
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --fwd: #2563eb;       /* Forward pass / data */
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;       /* Backward pass / grad */
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --upd: #059669;       /* Parameter update / new data */
+      --upd-bg: #ecfdf5;
+      --upd-border: #a7f3d0;
+
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius: 14px;
+      --radius-sm: 8px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--fwd-bg);
+      color: var(--fwd);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--fwd);
+      color: #fff;
+    }
+
+    .legend-box {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-left: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Main Content */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #1e3a8a 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #bfdbfe;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 28px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #cbd5e1;
+      max-width: 720px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+
+    .hero-links a:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    /* Section Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--fwd);
+      background: var(--fwd-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 {
+      font-size: 21px;
+      margin-bottom: 12px;
+      letter-spacing: -0.01em;
+    }
+
+    .card h3 {
+      font-size: 16.5px;
+      margin: 20px 0 10px;
+      color: var(--text);
+    }
+
+    .card p {
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.info { background: var(--fwd-bg); border-color: var(--fwd); color: #1e3a8a; }
+    .callout.warn { background: var(--warn-bg); border-color: var(--warn); color: #92400e; }
+    .callout.danger { background: var(--bwd-bg); border-color: var(--bwd); color: #881337; }
+    .callout.success { background: var(--upd-bg); border-color: var(--upd); color: #065f46; }
+    .callout strong { color: inherit; }
+
+    /* Pill highlights */
+    .tag-fwd { background: var(--fwd-bg); color: var(--fwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--upd-bg); color: var(--upd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .mini-card h4 {
+      font-size: 14.5px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mini-card p {
+      font-size: 13.5px;
+      margin-bottom: 0;
+    }
+
+    /* Formula display */
+    .formula-box {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 18px 22px;
+      margin: 14px 0;
+      text-align: center;
+      font-size: 18px;
+      font-family: "SF Mono", Menlo, monospace;
+      letter-spacing: 0.02em;
+      overflow-x: auto;
+    }
+
+    .formula-box .hl-fwd { color: #60a5fa; font-weight: 700; }
+    .formula-box .hl-bwd { color: #fb7185; font-weight: 700; }
+    .formula-box .hl-upd { color: #34d399; font-weight: 700; }
+    .formula-box .hl-warn { color: #fbbf24; font-weight: 700; }
+
+    /* Code blocks */
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .cm { color: #64748b; font-style: italic; }
+    .num { color: #fbbf24; }
+    .str { color: #34d399; }
+
+    /* Interactive boxes */
+    .interactive-box {
+      border: 1.5px solid var(--fwd-border);
+      background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--fwd);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    /* Buttons & Controls */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover { background: var(--surface-soft); }
+    button:active { transform: translateY(1px); }
+
+    button.primary {
+      background: var(--fwd);
+      color: #fff;
+      border-color: var(--fwd);
+    }
+    button.primary:hover { background: #1d4ed8; }
+
+    button.bwd-btn {
+      background: var(--bwd);
+      color: #fff;
+      border-color: var(--bwd);
+    }
+    button.bwd-btn:hover { background: #be123c; }
+
+    button.upd-btn {
+      background: var(--upd);
+      color: #fff;
+      border-color: var(--upd);
+    }
+    button.upd-btn:hover { background: #047857; }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .slider-group {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .slider-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .slider-item label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--fwd);
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: var(--surface-soft);
+      font-weight: 700;
+      color: var(--text);
+      font-size: 12.5px;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    /* SVG Diagram Container */
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .svg-wrap svg {
+      display: block;
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto;
+    }
+
+    /* Step explanation panel */
+    .step-panel {
+      margin-top: 14px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      min-height: 92px;
+    }
+
+    .step-panel-title {
+      font-weight: 700;
+      font-size: 14.5px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Details / Quiz */
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+
+    summary {
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text);
+    }
+
+    details p {
+      margin-top: 10px;
+      margin-bottom: 0;
+      font-size: 14px;
+    }
+
+    /* Simulator layout */
+    .sim-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+      margin-top: 14px;
+    }
+
+    .sim-panel {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .sim-panel h4 {
+      font-size: 13.5px;
+      margin-bottom: 10px;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .stat-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+
+    .stat-label { font-size: 11.5px; color: var(--text-light); }
+    .stat-val { font-size: 18px; font-weight: 800; font-family: "SF Mono", Menlo, monospace; margin-top: 2px; }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--bwd);
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--bwd-bg);
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--bwd-border);
+    }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sim-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .grid-2, .grid-4, .slider-group, .stat-strip { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+
+  & {background:transparent;overflow-wrap:anywhere}
+  .layout {padding:0 0 32px;align-items:start;column-gap:24px}
+  @media(min-width:1081px){
+    .sidebar {width:100%;max-width:260px;justify-self:start;padding:16px 10px}
+    .main {grid-column:2}
+  }
+  @media(max-width:1360px){
+    .sim-grid {grid-template-columns:minmax(0,1fr)}
+    .grid-4 {grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  .sidebar {top:86px;background:white;max-height:calc(100vh - 100px);overflow:auto}
+  .main,.layout,.sim-grid > *, .main > * {min-width:0}
+  .main > p {color:var(--ink);font-size:17px}
+  p {text-indent:0}
+  section {scroll-margin-top:90px}
+  table {display:block;overflow-x:auto}
+  .hero-links a {color:#174c80;background:#eff6ff}
+  .svg-wrap svg {min-width:740px}
+  #bp-svg {min-width:900px}
+  .card h2 {font-size:clamp(20px,2vw,25px)}
+  @media(max-width:1080px){
+    .layout {grid-template-columns:minmax(0,1fr);gap:15px}
+    .sidebar {position:static;max-height:none}
+    .toc {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .sim-grid {grid-template-columns:minmax(0,1fr)}
+  }
+  @media(max-width:650px){
+    .toc {grid-template-columns:1fr}
+    .card,.interactive-box,.sidebar {padding:14px}
+    .stat-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .legend-box {display:none}
+    .svg-wrap {padding:4px}
+    .card h3 {font-size:18px}
+  }
+}
+</style>
+<div id="micrograd" class="tex2jax_ignore">
+
+
+<div class="layout">
+  <!-- Left Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-title">第 1 课复习目录</div>
+    <ul class="toc">
+      <li><a href="#overview"><span class="toc-num">0</span>课程全貌：4 步训练循环</a></li>
+      <li><a href="#derivative"><span class="toc-num">1</span>导数的直觉：微小扰动</a></li>
+      <li><a href="#graph"><span class="toc-num">2</span>计算图与 Value 节点</a></li>
+      <li><a href="#backprop"><span class="toc-num">3</span>反向传播与 4 条梯度口诀</a></li>
+      <li><a href="#neuron-demo"><span class="toc-num">4</span>交互演示：单神经元反向传播</a></li>
+      <li><a href="#update"><span class="toc-num">5</span>核心重点：参数如何更新？</a></li>
+      <li><a href="#simulator"><span class="toc-num">6</span>交互实战：看参数一步步更新</a></li>
+      <li><a href="#mlp"><span class="toc-num">7</span>搭建 MLP 与 PyTorch 对照</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">8</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+
+    <div class="legend-box">
+      <div class="sidebar-title" style="padding:0; margin-bottom:2px;">配色图例</div>
+      <div class="legend-item"><span class="dot" style="background:var(--fwd)"></span><span><b>蓝色</b>：前向传播 / 数值 <code class="mono">data</code></span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--bwd)"></span><span><b>红色</b>：反向传播 / 梯度 <code class="mono">grad</code></span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--upd)"></span><span><b>绿色</b>：参数更新 / 新权重</span></div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="main">
+    <p>从一个乘法开始，看看 <code>loss.backward()</code> 怎样按顺序算出每个参数的梯度，再动手训练一个小网络。</p>
+<div class="hero-links"><a href="https://www.youtube.com/watch?v=VMj-3S1tku0">第一课视频 ↗</a><a href="https://github.com/karpathy/micrograd">micrograd 源码 ↗</a><a href="https://github.com/karpathy/nn-zero-to-hero/tree/master/lectures/micrograd">课堂笔记本 ↗</a></div>
+
+    <!-- Section 0: Overview -->
+    <section id="overview" class="card">
+      <span class="section-tag">总览</span>
+      <h2>0. 一张图看懂整节课在干什么</h2>
+      <p>
+        神经网络训练的本质其实非常简单：<b>它就是一个巨大的数学表达式，里面有很多可调节的旋钮（参数权重 <code class="mono">w, b</code>）</b>。
+        我们的目标是不停微调这些旋钮，让预测结果和真实答案之间的误差（<code class="mono">Loss</code>）越来越小。
+      </p>
+
+      <div class="svg-wrap">
+        <svg viewBox="0 0 860 175" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+            <marker id="arrow-upd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+            </marker>
+          </defs>
+          <!-- Step 1 -->
+          <rect x="15" y="25" width="180" height="86" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+          <text x="105" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">① 前向传播 Forward</text>
+          <text x="105" y="74" text-anchor="middle" font-size="12" fill="#334155">输入 x 经过网络</text>
+          <text x="105" y="93" text-anchor="middle" font-size="12" fill="#334155">算出预测值 y_pred</text>
+
+          <line x1="195" y1="68" x2="225" y2="68" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+          <!-- Step 2 -->
+          <rect x="230" y="25" width="180" height="86" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+          <text x="320" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#b45309">② 计算损失 Loss</text>
+          <text x="320" y="74" text-anchor="middle" font-size="12" fill="#334155">衡量预测有多离谱</text>
+          <text x="320" y="93" text-anchor="middle" font-size="12" fill="#334155">Σ (y_pred - y_true)²</text>
+
+          <line x1="410" y1="68" x2="440" y2="68" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+          <!-- Step 3 -->
+          <rect x="445" y="25" width="185" height="86" rx="12" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+          <text x="537" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#be123c">③ 反向传播 Backward</text>
+          <text x="537" y="74" text-anchor="middle" font-size="12" fill="#334155">先清零梯度 zero_grad</text>
+          <text x="537" y="93" text-anchor="middle" font-size="12" fill="#334155">算出每个参数的 grad</text>
+
+          <line x1="630" y1="68" x2="660" y2="68" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+          <!-- Step 4 -->
+          <rect x="665" y="25" width="180" height="86" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+          <text x="755" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#047857">④ 更新参数 Update</text>
+          <text x="755" y="74" text-anchor="middle" font-size="12" fill="#334155">沿梯度反方向挪一小步</text>
+          <text x="755" y="93" text-anchor="middle" font-size="12" font-weight="700" fill="#047857">p.data -= lr * p.grad</text>
+
+          <!-- Loop back arrow -->
+          <path d="M 755 111 L 755 148 L 105 148 L 105 118" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow-upd)"/>
+          <rect x="335" y="135" width="190" height="24" rx="12" fill="#ecfdf5" stroke="#a7f3d0"/>
+          <text x="430" y="151" text-anchor="middle" font-size="12" font-weight="600" fill="#047857">不断重复，直到 Loss 足够小</text>
+        </svg>
+      </div>
+
+      <div class="callout info">
+        <strong>一句话总结 Micrograd：</strong>
+        它只干两件事——<span class="tag-fwd">前向</span>记录“谁是怎么算出来的”，<span class="tag-bwd">反向</span>按链式法则自动算出每个参数对最终 Loss 的影响（梯度）。虽然它一次只算一个标量（单个数字），但和 PyTorch 在 GPU 上算巨型张量的<b>数学原理 100% 一模一样</b>！
+      </div>
+    </section>
+
+    <!-- Section 1: Derivative Intuition -->
+    <section id="derivative" class="card">
+      <span class="section-tag">第一步：直觉</span>
+      <h2>1. 什么是导数 / 梯度？别背公式，记住“轻轻推一下”</h2>
+      <p>
+        在神经网络里，不要把导数想成枯燥的微积分符号。导数（梯度）的物理直觉只有一句话：
+      </p>
+      <div class="callout success">
+        <strong>梯度 = 敏感度（杠杆率）：</strong>
+        如果我把参数 <code class="mono">a</code> <b>稍微增大一点点</b>（比如增加 <code class="mono">+0.001</code>），最终结果 <code class="mono">d</code> 会跟着变化多少倍？
+        <br/>
+        • 梯度为 <b>正（如 +3）</b>：增大 <code class="mono">a</code>，结果会<b>变大</b>（放大 3 倍）。<br/>
+        • 梯度为 <b>负（如 -2）</b>：增大 <code class="mono">a</code>，结果会<b>变小</b>（反向放大 2 倍）。<br/>
+        • 梯度为 <b>0</b>：你怎么微调 <code class="mono">a</code>，结果都<b>几乎不动</b>。
+      </div>
+
+      <!-- Interactive Nudge Playground -->
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🧪 互动实验：亲手“推一下”变量，感受偏导数</div>
+          <span class="badge-live">公式：d = a × b + c</span>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-item">
+            <label><span>变量 a</span><span id="val-a" class="mono" style="color:var(--fwd)">2.0</span></label>
+            <input type="range" id="sl-a" min="-5" max="5" step="0.5" value="2" />
+          </div>
+          <div class="slider-item">
+            <label><span>变量 b</span><span id="val-b" class="mono" style="color:var(--fwd)">-3.0</span></label>
+            <input type="range" id="sl-b" min="-5" max="5" step="0.5" value="-3" />
+          </div>
+          <div class="slider-item">
+            <label><span>变量 c</span><span id="val-c" class="mono" style="color:var(--fwd)">10.0</span></label>
+            <input type="range" id="sl-c" min="-10" max="10" step="0.5" value="10" />
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-bottom:12px;">
+          <span style="font-size:13.5px; font-weight:600; color:var(--text-muted);">选一个变量加上微小增量 h = +0.001：</span>
+          <button onclick="nudge('a')">轻轻推一下 a (+0.001)</button>
+          <button onclick="nudge('b')">轻轻推一下 b (+0.001)</button>
+          <button onclick="nudge('c')">轻轻推一下 c (+0.001)</button>
+        </div>
+
+        <div id="nudge-result" class="step-panel" style="min-height:70px; margin-top:0;">
+          当前 <code class="mono">d = 2.0 × (-3.0) + 10.0 = 4.0000</code>。点击上面任意按钮，观察 <code class="mono">d</code> 的变化斜率！
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Value & Computation Graph -->
+    <section id="graph" class="card">
+      <span class="section-tag">第二步：数据结构</span>
+      <h2>2. 计算图与 <code class="mono">Value</code> 类：把算式变成一张“关系网”</h2>
+      <p>
+        Python 普通的数字算完 <code class="mono">c = a + b</code> 后，就忘了 <code class="mono">c</code> 是怎么来的。
+        为了让程序能“顺藤摸瓜”往回算梯度，Karpathy 定义了一个核心类 <code class="mono">Value</code>，它就像一个自带记忆的盒子：
+      </p>
+
+      <div class="grid-4" style="margin:14px 0;">
+        <div class="mini-card" style="border-top:3px solid var(--fwd)">
+          <h4><code class="mono">data</code></h4>
+          <p>当前节点算出来的<b>实际数值</b>（前向传播产生）。</p>
+        </div>
+        <div class="mini-card" style="border-top:3px solid var(--bwd)">
+          <h4><code class="mono">grad</code></h4>
+          <p>最终 Loss 对当前节点的<b>导数</b>（默认 0.0，反向传播填入）。</p>
+        </div>
+        <div class="mini-card" style="border-top:3px solid var(--purple)">
+          <h4><code class="mono">_prev</code> &amp; <code class="mono">_op</code></h4>
+          <p>记住自己的<b>父节点（原料）</b>和<b>运算符</b>（如 <code class="mono">+</code>、<code class="mono">*</code>、<code class="mono">tanh</code>）。</p>
+        </div>
+        <div class="mini-card" style="border-top:3px solid var(--upd)">
+          <h4><code class="mono">_backward</code></h4>
+          <p>一个小函数：知道如何把自己的 <code class="mono">grad</code> <b>按链式法则传给父节点</b>。</p>
+        </div>
+      </div>
+
+      <p>看一段浓缩后的 <code class="mono">Value</code> 核心代码，你会发现它出奇地简洁：</p>
+<pre><span class="kw">class</span> <span class="fn">Value</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, data, _children=(), _op=<span class="str">''</span>):
+        self.data = data          <span class="cm"># 蓝：前向算出的数值</span>
+        self.grad = <span class="num">0.0</span>           <span class="cm"># 红：反向传播算出的梯度（初始为 0）</span>
+        self._backward = <span class="kw">lambda</span>: <span class="kw">None</span>
+        self._prev = set(_children)
+        self._op = _op
+
+    <span class="kw">def</span> <span class="fn">__mul__</span>(self, other):     <span class="cm"># 重载乘号 *</span>
+        out = Value(self.data * other.data, (self, other), <span class="str">'*'</span>)
+        <span class="kw">def</span> <span class="fn">_backward</span>():
+            self.grad  += other.data * out.grad   <span class="cm"># 注意！必须用 += 累加</span>
+            other.grad += self.data  * out.grad
+        out._backward = _backward
+        <span class="kw">return</span> out</pre>
+    </section>
+
+    <!-- Section 3: Backprop Rules -->
+    <section id="backprop" class="card">
+      <span class="section-tag">第三步：反向传播核心</span>
+      <h2>3. 反向传播的本质：链式法则 + 4 条超好记的“梯度路由口诀”</h2>
+      <p>
+        <b>链式法则（Chain Rule）</b>一点都不神秘：如果汽车速度是自行车的 <b>2 倍</b>，自行车速度是步行的 <b>4 倍</b>，那么汽车速度就是步行的 <b>2 × 4 = 8 倍</b>。
+        反向传播就是从终点 <code class="mono">Loss</code> 出发（终点对自己的导数恒为 <code class="mono">1.0</code>），<b>每一站把“上游传来的梯度”乘以“本站的局部导数”，再传给上一站</b>：
+      </p>
+
+      <div class="formula-box">
+        <span class="hl-bwd">上游梯度 (out.grad)</span> × <span class="hl-warn">局部导数 (∂out / ∂in)</span> = <span class="hl-bwd">传给输入的梯度 (in.grad)</span>
+      </div>
+
+      <p>整个 <code class="mono">micrograd</code> 里，所有复杂的运算拆到底，只需要记住下面 <b>4 条梯度传递规则</b>：</p>
+
+      <div class="grid-2" style="margin-top:14px;">
+        <!-- Rule 1: Plus -->
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--fwd);">
+          <h4>① 加法 <code class="mono">+</code> ：梯度的“路由器 / 复制机”</h4>
+          <p style="margin-bottom:8px;">若 <code class="mono">c = a + b</code>，则局部导数都是 1。</p>
+          <div style="background:var(--surface-soft); padding:8px 10px; border-radius:8px; font-family:monospace; font-size:13px;">
+            a.grad += <b>1.0</b> × c.grad<br/>
+            b.grad += <b>1.0</b> × c.grad
+          </div>
+          <p style="margin-top:8px; color:var(--text-light);">💡 记忆：遇到加号，<b>原封不动</b>把梯度直接复制给两个输入！</p>
+        </div>
+
+        <!-- Rule 2: Mul -->
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--bwd);">
+          <h4>② 乘法 <code class="mono">*</code> ：梯度的“交换器”</h4>
+          <p style="margin-bottom:8px;">若 <code class="mono">c = a * b</code>，对 <code class="mono">a</code> 求导是 <code class="mono">b</code>，对 <code class="mono">b</code> 求导是 <code class="mono">a</code>。</p>
+          <div style="background:var(--surface-soft); padding:8px 10px; border-radius:8px; font-family:monospace; font-size:13px;">
+            a.grad += <b>b.data</b> × c.grad<br/>
+            b.grad += <b>a.data</b> × c.grad
+          </div>
+          <p style="margin-top:8px; color:var(--text-light);">💡 记忆：遇到乘号，把上游梯度乘以<b>“对方的值”</b>再传给自己！</p>
+        </div>
+
+        <!-- Rule 3: tanh -->
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--purple);">
+          <h4>③ 激活函数 <code class="mono">tanh(n)</code> ：梯度的“节流阀”</h4>
+          <p style="margin-bottom:8px;">若 <code class="mono">o = tanh(n)</code>，微积分告诉我们导数是 <code class="mono">1 - o²</code>。</p>
+          <div style="background:var(--surface-soft); padding:8px 10px; border-radius:8px; font-family:monospace; font-size:13px;">
+            n.grad += <b>(1 - o.data²)</b> × o.grad
+          </div>
+          <p style="margin-top:8px; color:var(--text-light);">⚠️ 注意：当 <code class="mono">o ≈ ±1</code> 时，<code class="mono">1 - o² ≈ 0</code>，梯度会被“掐断”（<b>梯度消失/神经元饱和</b>）。</p>
+        </div>
+
+        <!-- Rule 4: += -->
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--warn);">
+          <h4>④ 分叉节点：为什么必须用 <code class="mono">+=</code> 而不是 <code class="mono">=</code>？</h4>
+          <p style="margin-bottom:8px;">如果一个变量被用了两次，比如 <code class="mono">b = a + a</code>（即 <code class="mono">2a</code>）：</p>
+          <div style="background:var(--warn-bg); padding:8px 10px; border-radius:8px; font-family:monospace; font-size:13px; color:#92400e;">
+            用 = ：a.grad 先变 1，再被覆盖成 1 ❌（错了！）<br/>
+            用 +=：a.grad = 1 + 1 = 2 ✅（多变量链式法则）
+          </div>
+          <p style="margin-top:8px; color:var(--text-light);">💡 记忆：多条路径汇入同一个变量时，梯度必须<b>相加累加</b>！</p>
+        </div>
+      </div>
+
+      <h3>为什么自动反向传播需要“拓扑排序（Topological Sort）”？</h3>
+      <p>
+        在一个复杂网络里，某个节点 <code class="mono">x</code> 可能会连向好几个下游节点。我们必须保证<b>所有下游节点的梯度都算完并传回来之后</b>，才能执行 <code class="mono">x._backward()</code>。
+        拓扑排序（DFS 后序遍历）能把所有节点排成一条“从输入到输出”的队，然后<b>倒序（<code class="mono">reversed(topo)</code>）</b>依次调用 <code class="mono">_backward()</code>，就能按依赖顺序完成一次反传。互不依赖的分支可以交换顺序。
+      </p>
+    </section>
+
+    <!-- Section 4: Interactive Single Neuron Backprop -->
+    <details><summary>手算一次 backward，为什么要等所有路径传完？</summary>
+<p>设 t = 2w，损失 L = t² + t。取 w = 1，得到 t = 2。平方这条路给 t 传回 4，直接相加的路传回 1。合计 t.grad = 5，再乘以 2，得到 w.grad = 10。如果只收到第一份贡献就往回传，会误算成 8。</p></details>
+<section id="neuron-demo" class="card">
+      <span class="section-tag">第四步：单步图解</span>
+      <h2>4. 交互演示：Karpathy 经典单神经元反向传播（一步一步看懂！）</h2>
+      <p>
+        下面就是课程里最经典的例子：一个 2 输入的神经元
+        <code class="mono">o = tanh(x₁·w₁ + x₂·w₂ + b)</code>。
+        点击 <b>“下一步”</b>，观察 <span class="tag-fwd">蓝色前向值</span> 和 <span class="tag-bwd">红色反向梯度</span> 是怎么一站一站传回权重 <code class="mono">w₁, w₂</code> 的！
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🎬 单神经元计算图单步回放 <span id="bp-step-badge" class="badge-live">步骤 0 / 6</span></div>
+          <div class="btn-row">
+            <button id="bp-prev" onclick="bpStep(-1)">← 上一步</button>
+            <button id="bp-next" class="bwd-btn" onclick="bpStep(1)">下一步 →</button>
+            <button onclick="bpSet(0)">重置</button>
+            <button onclick="bpSet(6)">直接看完整结果</button>
+          </div>
+        </div>
+
+        <p>这里从输出 o 出发，求的是 o 对各输入和参数的导数。训练时要从损失 L 出发，先算出 L 对 o 的导数，再走图中的路径。小屏可左右滑动查看完整计算图。</p>
+        <div class="svg-wrap">
+          <svg id="bp-svg" viewBox="0 0 920 320" xmlns="http://www.w3.org/2000/svg">
+            <!-- Edges -->
+            <!-- x1, w1 -> x1w1 -->
+            <path id="e-x1-m1" d="M 150 55 C 185 55, 190 95, 225 95" fill="none" stroke="#cbd5e1" stroke-width="2.5"/>
+            <path id="e-w1-m1" d="M 150 130 C 185 130, 190 95, 225 95" fill="none" stroke="#cbd5e1" stroke-width="2.5"/>
+            <line id="e-m1-n1" x1="255" y1="95" x2="290" y2="95" stroke="#cbd5e1" stroke-width="2.5"/>
+
+            <!-- x2, w2 -> x2w2 -->
+            <path id="e-x2-m2" d="M 150 205 C 185 205, 190 240, 225 240" fill="none" stroke="#cbd5e1" stroke-width="2.5"/>
+            <path id="e-w2-m2" d="M 150 280 C 185 280, 190 240, 225 240" fill="none" stroke="#cbd5e1" stroke-width="2.5"/>
+            <line id="e-m2-n2" x1="255" y1="240" x2="290" y2="240" stroke="#cbd5e1" stroke-width="2.5"/>
+
+            <!-- x1w1, x2w2 -> sum1 -->
+            <path id="e-n1-p1" d="M 415 95 C 445 95, 445 160, 470 160" fill="none" stroke="#cbd5e1" stroke-width="2.5"/>
+            <path id="e-n2-p1" d="M 415 240 C 445 240, 445 160, 470 160" fill="none" stroke="#cbd5e1" stroke-width="2.5"/>
+            <line id="e-p1-s1" x1="500" y1="160" x2="525" y2="160" stroke="#cbd5e1" stroke-width="2.5"/>
+
+            <!-- sum1, b -> n -->
+            <path id="e-s1-p2" d="M 645 160 C 668 160, 668 195, 685 195" fill="none" stroke="#cbd5e1" stroke-width="2.5"/>
+            <path id="e-b-p2"  d="M 645 265 C 668 265, 668 195, 685 195" fill="none" stroke="#cbd5e1" stroke-width="2.5"/>
+            <line id="e-p2-n" x1="715" y1="195" x2="735" y2="195" stroke="#cbd5e1" stroke-width="2.5"/>
+
+            <!-- n -> tanh -> o (put o on right-top or inline? Let's fit cleanly!) -->
+            <!-- Wait, 735+115 = 850, let's adjust x slightly or draw tanh below/right. Let's make viewBox 980! -->
+          </svg>
+        </div>
+
+        <div id="bp-explain" class="step-panel"></div>
+      </div>
+    </section>
+
+    <!-- Section 5: How Parameters Actually Update -->
+    <section id="update" class="card" style="border: 2px solid var(--upd-border);">
+      <span class="section-tag" style="background:var(--upd-bg); color:var(--upd);">第五步：最核心重点</span>
+      <h2>5. 参数到底是怎么具体更新的？（梯度下降全解析）</h2>
+      <p>
+        很多初学者搞懂了怎么算 <code class="mono">grad</code>，但一到“更新参数”就容易发懵：<b>为什么是减号？为什么乘以学习率？到底更新谁、不更新谁？</b>
+        我们用 4 个要点彻底讲透：
+      </p>
+
+      <h3>① 核心更新公式（记住这一个就够了！）</h3>
+      <div class="formula-box">
+        <span class="hl-upd">p.data (新参数)</span> = <span class="hl-fwd">p.data (旧参数)</span> − <span class="hl-warn">lr (学习率)</span> × <span class="hl-bwd">p.grad (梯度)</span>
+      </div>
+
+      <h3>手算一轮，看看两个参数怎样一起变</h3>
+<p>模型预测 p = 2w + b，目标是 6。初始 w = 1，b = 0。预测为 2，损失 L = (p − 6)² = 16。反向从 L.grad = 1 开始，先得到 p.grad = 2 × (2 − 6) = −8，再沿两条路径传回去。</p>
+<table><thead><tr><th>参数</th><th>反向传播</th><th>更新（学习率 0.05）</th></tr></thead><tbody>
+<tr><td>w</td><td>−8 × 2 = −16</td><td>1 − 0.05 × (−16) = 1.8</td></tr>
+<tr><td>b</td><td>−8 × 1 = −8</td><td>0 − 0.05 × (−8) = 0.4</td></tr></tbody></table>
+<p>两个梯度都在旧参数上算好，再分别更新。用新参数重新预测，2 × 1.8 + 0.4 = 4，损失从 16 降到 4。</p>
+<h3>② 为什么必须是“减号（−）”？</h3>
+      <p>
+        前面我们知道：<code class="mono">p.grad</code> 指向的是 <b>让 Loss 变大</b> 的方向。
+        而训练的目标是 <b>让 Loss 变小</b>（就像蒙着眼睛下山找谷底），所以我们必须往梯度的<b>反方向</b>挪动参数！
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>情况</th>
+            <th>梯度 <code class="mono">w.grad</code> 的符号</th>
+            <th>含义（物理直觉）</th>
+            <th>我们该怎么调 <code class="mono">w</code>？</th>
+            <th>公式 <code class="mono">w -= lr * grad</code> 的效果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>梯度为正</b></td>
+            <td><span class="tag-bwd">+2.0</span></td>
+            <td>增大 <code class="mono">w</code> 会让 Loss <b>变大</b>（更糟）</td>
+            <td>必须把 <code class="mono">w</code> <b>调小</b> ↓</td>
+            <td><code class="mono">w - 0.05*(+2.0) = w - 0.10</code> <span class="tag-upd">变小了 ✅</span></td>
+          </tr>
+          <tr>
+            <td><b>梯度为负</b></td>
+            <td><span class="tag-bwd">-2.0</span></td>
+            <td>增大 <code class="mono">w</code> 会让 Loss <b>变小</b>（更好）</td>
+            <td>必须把 <code class="mono">w</code> <b>调大</b> ↑</td>
+            <td><code class="mono">w - 0.05*(-2.0) = w + 0.10</code> <span class="tag-upd">变大了 ✅</span></td>
+          </tr>
+          <tr>
+            <td><b>梯度为 0</b></td>
+            <td><span class="mono">0.0</span></td>
+            <td>微调 <code class="mono">w</code> 对 Loss 没影响（到谷底或平地）</td>
+            <td>保持不动</td>
+            <td><code class="mono">w - 0.05*(0.0) = w</code> <span class="tag-upd">不动 ✅</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>③ 谁会被更新？谁绝对不能更新？</h3>
+      <div class="grid-2">
+        <div class="mini-card" style="background:var(--upd-bg); border-color:var(--upd-border);">
+          <h4 style="color:#065f46;">✅ 要更新：模型参数 (<code class="mono">n.parameters()</code>)</h4>
+          <p style="color:#065f46;">就是每个神经元的权重 <code class="mono">w</code> 和偏置 <code class="mono">b</code>。它们是机器大脑里的“旋钮”，训练就是在调它们。</p>
+        </div>
+        <div class="mini-card" style="background:var(--surface-soft);">
+          <h4>🚫 不更新：输入数据 <code class="mono">x</code> 和标签 <code class="mono">y</code></h4>
+          <p>输入数据是题目，标签是标准答案。你不能为了考高分去改题目和答案，只能改自己的解题大脑（<code class="mono">w, b</code>）！</p>
+        </div>
+      </div>
+
+      <h3>④ 两个最容易踩的坑（Karpathy 重点提醒！）</h3>
+      <div class="grid-2">
+        <div class="callout danger" style="margin:0;">
+          <strong>坑 1：忘记清零梯度（<code class="mono">zero_grad</code>）！</strong><br/>
+          因为反向传播用的是 <code class="mono">+=</code>，如果第 2 轮训练前不把所有 <code class="mono">p.grad = 0.0</code>，第 1 轮的旧梯度会一直留在里面叠加，导致更新方向彻底乱套甚至爆炸！
+        </div>
+        <div class="callout warn" style="margin:0;">
+          <strong>坑 2：学习率 <code class="mono">lr</code> 太大或太小！</strong><br/>
+          • <b>太小</b>（如 0.0001）：挪得像蜗牛，训练半天 Loss 不动。<br/>
+          • <b>太大</b>（如 1.0）：一步跨过山谷跳到对面山坡，Loss 不降反升（震荡/爆炸）！
+        </div>
+      </div>
+
+      <h3>标准训练循环（只有 10 行代码，PyTorch 也长这样！）</h3>
+<pre><span class="kw">for</span> step <span class="kw">in</span> range(<span class="num">20</span>):
+    <span class="cm"># 1. 前向传播：算出每个样本的预测值</span>
+    ypred = [model(x) <span class="kw">for</span> x <span class="kw">in</span> xs]
+    <span class="cm"># 2. 计算总损失（均方误差）</span>
+    loss = sum((yout - ygt)**<span class="num">2</span> <span class="kw">for</span> ygt, yout <span class="kw">in</span> zip(ys, ypred))
+
+    <span class="cm"># 3. 梯度清零（千万别忘！）+ 反向传播</span>
+    <span class="kw">for</span> p <span class="kw">in</span> model.parameters():
+        p.grad = <span class="num">0.0</span>
+    loss.backward()
+
+    <span class="cm"># 4. 参数更新（梯度下降）</span>
+    <span class="kw">for</span> p <span class="kw">in</span> model.parameters():
+        p.data += <span class="num">-0.05</span> * p.grad   <span class="cm"># 等价于 p.data -= 0.05 * p.grad</span></pre>
+    </section>
+
+    <!-- Section 6: Live Training & Parameter Update Simulator -->
+    <section id="simulator" class="card">
+      <span class="section-tag">第六步：动手实战</span>
+      <h2>6. 交互实战：亲眼看真实 Micrograd 怎么一步步更新参数！</h2>
+      <p>
+        下面在浏览器里直接运行了一个真正的 JS 版 <b>Micrograd MLP（3→4→1，共 21 个参数）</b>，训练的就是 Karpathy 课上的 4 条样本数据：
+        目标是让 4 个预测值分别逼近 <code class="mono">[+1.0, -1.0, -1.0, +1.0]</code>。
+        你可以<b>一轮一轮点</b>，盯着下方表格里每个参数是怎么用 <code class="mono">旧值 - lr × 梯度 = 新值</code> 变化的！
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">⚡ 实时梯度下降实验室</div>
+          <div class="btn-row">
+            <label style="font-size:13px; font-weight:600;">学习率 lr：
+              <select id="sim-lr" style="padding:5px 8px; border-radius:6px; border:1px solid var(--border); font-family:monospace;">
+                <option value="0.01">0.01 (偏慢)</option>
+                <option value="0.05" selected>0.05 (推荐)</option>
+                <option value="0.1">0.10 (较快)</option>
+                <option value="0.5">0.50 (太大易震荡!)</option>
+              </select>
+            </label>
+            <label class="toggle-label" title="勾选后不执行 p.grad = 0，体验经典 Bug！">
+              <input type="checkbox" id="sim-nozero" /> 故意忘记 zero_grad()
+            </label>
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-bottom:12px;">
+          <button class="upd-btn" onclick="simStep(1)">▶ 训练 1 轮（看单步更新）</button>
+          <button class="primary" onclick="simStep(10)">⏩ 连续训练 10 轮</button>
+          <button onclick="simStep(50)">🚀 训练 50 轮</button>
+          <button onclick="simReset()">↺ 重新随机初始化权重</button>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-box">
+            <div class="stat-label">当前轮数 (Step)</div>
+            <div class="stat-val" id="st-step">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">当前 Loss（越小越好）</div>
+            <div class="stat-val" id="st-loss" style="color:var(--bwd)">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">本轮 Loss 变化</div>
+            <div class="stat-val" id="st-delta">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">模型总参数量</div>
+            <div class="stat-val" style="color:var(--fwd)">21</div>
+          </div>
+        </div>
+
+        <div class="sim-grid">
+          <!-- Left: Predictions + Loss Curve -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="sim-panel">
+              <h4>🎯 4 个样本的预测值 vs 真实目标</h4>
+              <table>
+                <thead>
+                  <tr><th>样本输入 x</th><th>目标 y</th><th>预测 y_pred</th><th>单项误差²</th></tr>
+                </thead>
+                <tbody id="sim-preds"></tbody>
+              </table>
+            </div>
+
+            <div class="sim-panel">
+              <h4>📉 Loss 下降曲线 <span style="font-weight:400; color:var(--text-light); font-size:12px;">（每点击一次实时记录）</span></h4>
+              <svg id="loss-chart" viewBox="0 0 420 135" style="width:100%; height:auto; display:block;"></svg>
+            </div>
+          </div>
+
+          <!-- Right: Parameter Update Detail Table -->
+          <div class="sim-panel">
+            <h4>🔧 部分参数更新明细 <span style="font-weight:400; color:var(--text-light); font-size:12px;">(输出层 5 个参数)</span></h4>
+            <p style="font-size:12.5px; margin-bottom:8px;">
+              每一行严格按照：<code class="mono">新值 = 旧值 − lr × 梯度</code>
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>参数</th>
+                  <th>旧值</th>
+                  <th>梯度 grad</th>
+                  <th>更新量</th>
+                  <th>新值</th>
+                </tr>
+              </thead>
+              <tbody id="sim-params"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 7: Building MLP & PyTorch Comparison -->
+    <section id="mlp" class="card">
+      <span class="section-tag">第七步：搭积木</span>
+      <h2>7. 从 <code class="mono">Value</code> 搭出神经网络 + PyTorch 一一对照</h2>
+      <p>
+        有了自动求导引擎 <code class="mono">Value</code> 之后，搭一个多层感知机（MLP）只需要像乐高一样套 3 层：
+      </p>
+
+      <div class="svg-wrap" style="margin:12px 0;">
+        <svg viewBox="0 0 840 120" xmlns="http://www.w3.org/2000/svg">
+          <rect x="10" y="20" width="175" height="78" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+          <text x="97" y="48" text-anchor="middle" font-size="14" font-weight="700" fill="#1d4ed8">Value（标量）</text>
+          <text x="97" y="70" text-anchor="middle" font-size="12" fill="#475569">最小原子：存 data / grad</text>
+          <text x="97" y="86" text-anchor="middle" font-size="11.5" fill="#64748b">支持 +, *, **, tanh</text>
+
+          <text x="202" y="64" text-anchor="middle" font-size="20" fill="#94a3b8">→</text>
+
+          <rect x="220" y="20" width="185" height="78" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8"/>
+          <text x="312" y="48" text-anchor="middle" font-size="14" font-weight="700" fill="#6d28d9">Neuron（神经元）</text>
+          <text x="312" y="70" text-anchor="middle" font-size="12" fill="#475569">一组权重 w + 偏置 b</text>
+          <text x="312" y="86" text-anchor="middle" font-size="11.5" fill="#64748b">tanh(Σ wᵢxᵢ + b)</text>
+
+          <text x="422" y="64" text-anchor="middle" font-size="20" fill="#94a3b8">→</text>
+
+          <rect x="440" y="20" width="180" height="78" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.8"/>
+          <text x="530" y="48" text-anchor="middle" font-size="14" font-weight="700" fill="#b45309">Layer（一层）</text>
+          <text x="530" y="70" text-anchor="middle" font-size="12" fill="#475569">并排的多个 Neuron</text>
+          <text x="530" y="86" text-anchor="middle" font-size="11.5" fill="#64748b">各自看同一份输入 x</text>
+
+          <text x="637" y="64" text-anchor="middle" font-size="20" fill="#94a3b8">→</text>
+
+          <rect x="655" y="20" width="175" height="78" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.8"/>
+          <text x="742" y="48" text-anchor="middle" font-size="14" font-weight="700" fill="#047857">MLP（神经网络）</text>
+          <text x="742" y="70" text-anchor="middle" font-size="12" fill="#475569">串起来的多层 Layer</text>
+          <text x="742" y="86" text-anchor="middle" font-size="11.5" fill="#64748b">如 MLP(3, [4, 4, 1])</text>
+        </svg>
+      </div>
+
+      <h3>Micrograd vs PyTorch 对照表（学完第 1 课你就看懂 PyTorch 底层了）</h3>
+      <table>
+        <thead>
+          <tr><th>概念</th><th>Micrograd（本课手写）</th><th>PyTorch（工业级框架）</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>数据载体</td><td><code class="mono">Value(2.0)</code>（单个标量）</td><td><code class="mono">torch.Tensor([2.0], requires_grad=True)</code>（多维张量）</td></tr>
+          <tr><td>触发反向传播</td><td><code class="mono">loss.backward()</code></td><td><code class="mono">loss.backward()</code>（一模一样！）</td></tr>
+          <tr><td>查看梯度</td><td><code class="mono">p.grad</code></td><td><code class="mono">p.grad</code>（一模一样！）</td></tr>
+          <tr><td>梯度清零</td><td><code class="mono">for p in params: p.grad = 0.0</code></td><td><code class="mono">optimizer.zero_grad()</code></td></tr>
+          <tr><td>参数更新</td><td><code class="mono">p.data -= lr * p.grad</code></td><td><code class="mono">optimizer.step()</code></td></tr>
+          <tr><td>为什么 PyTorch 更快？</td><td>Python 循环逐个算标量</td><td>底层 C++/CUDA 在 GPU 上并行算整个矩阵</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 8: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>8. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习第 1 课时，试着不看答案回答这 4 个问题，能答上来就说明彻底吃透了：</p>
+
+      <details>
+        <summary>Q1：如果一个参数 w 的梯度 w.grad = -0.8，我们应该把 w 调大还是调小？</summary>
+        <p><b>应该调大！</b> 梯度为负说明“增大 w 会让 Loss 减小”。代入公式 <code class="mono">w = w - lr * (-0.8) = w + 0.8 * lr</code>，减负得正，w 自动变大，Loss 下降。</p>
+      </details>
+
+      <details>
+        <summary>Q2：为什么 _backward() 里写的是 self.grad += ... 而不是 self.grad = ...？</summary>
+        <p>因为计算图中<b>同一个变量可能被多条路径使用</b>（例如 <code class="mono">b = a + a</code> 或权重共享）。根据多变量链式法则，多条路径传回来的梯度必须<b>相加累加</b>，用 <code class="mono">=</code> 会把前面路径的梯度覆盖掉。</p>
+      </details>
+
+      <details>
+        <summary>Q3：既然用了 +=，那么在每次训练迭代里必须多做哪一步？</summary>
+        <p>必须在每次 <code class="mono">loss.backward()</code> 之前，把所有参数的梯度清零（<code class="mono">p.grad = 0.0</code> / <code class="mono">zero_grad()</code>），否则上一轮的梯度会残留并累加到这一轮。</p>
+      </details>
+
+      <details>
+        <summary>Q4：反向传播时，我们可以把复杂的 tanh 拆成指数运算一步步求导，也可以直接把 tanh 当成一个整体节点写它的导数 1 - t²，结果一样吗？</summary>
+        <p><b>数学上完全一样！</b> 只要每个基本操作知道自己的局部导数，无论你把算子拆得多细（比如 <code class="mono">(e²ˣ-1)/(e²ˣ+1)</code>）还是合并成一个整体（<code class="mono">tanh</code>），链式法则算出来的最终梯度分毫不差。</p>
+      </details>
+    </section>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   1. Interactive Derivative Nudge Playground
+   ========================================================= */
+const slA = document.getElementById('sl-a');
+const slB = document.getElementById('sl-b');
+const slC = document.getElementById('sl-c');
+
+function updateNudgeDisplay(msg) {
+  const a = parseFloat(slA.value);
+  const b = parseFloat(slB.value);
+  const c = parseFloat(slC.value);
+  document.getElementById('val-a').textContent = a.toFixed(1);
+  document.getElementById('val-b').textContent = b.toFixed(1);
+  document.getElementById('val-c').textContent = c.toFixed(1);
+  const d = a * b + c;
+  if (!msg) {
+    document.getElementById('nudge-result').innerHTML =
+      `当前 <code class="mono">d = (${a.toFixed(1)}) × (${b.toFixed(1)}) + (${c.toFixed(1)}) = <b>${d.toFixed(4)}</b></code>。<br/>
+       理论偏导数：<span class="tag-bwd">∂d/∂a = b = ${b.toFixed(1)}</span> &nbsp; <span class="tag-bwd">∂d/∂b = a = ${a.toFixed(1)}</span> &nbsp; <span class="tag-bwd">∂d/∂c = 1.0</span>`;
+  } else {
+    document.getElementById('nudge-result').innerHTML = msg;
+  }
+}
+
+[slA, slB, slC].forEach(el => el.addEventListener('input', () => updateNudgeDisplay()));
+
+function nudge(which) {
+  const h = 0.001;
+  const a = parseFloat(slA.value);
+  const b = parseFloat(slB.value);
+  const c = parseFloat(slC.value);
+  const d1 = a * b + c;
+  let d2, formula;
+  if (which === 'a') { d2 = (a + h) * b + c; formula = `正好等于 b = ${b.toFixed(1)}`; }
+  if (which === 'b') { d2 = a * (b + h) + c; formula = `正好等于 a = ${a.toFixed(1)}`; }
+  if (which === 'c') { d2 = a * b + (c + h); formula = `恒等于 1.0`; }
+  const slope = (d2 - d1) / h;
+  const dir = slope > 0 ? '变大' : (slope < 0 ? '变小' : '不变');
+  updateNudgeDisplay(
+    `把 <b>${which}</b> 增大 <code class="mono">+0.001</code> 后：<br/>
+     <code class="mono">d</code> 从 <b>${d1.toFixed(4)}</b> 变成了 <b>${d2.toFixed(4)}</b>（变化量 ${(d2 - d1) >= 0 ? '+' : ''}${(d2 - d1).toFixed(4)}，结果${dir}）。<br/>
+     斜率 = <code class="mono">(d₂ - d₁) / h = </code> <span class="tag-bwd">${slope.toFixed(2)}</span>（${formula}）！`
+  );
+}
+updateNudgeDisplay();
+
+
+/* =========================================================
+   2. Interactive Single-Neuron Backprop SVG Visualizer
+   ========================================================= */
+const bpSvg = document.getElementById('bp-svg');
+bpSvg.setAttribute('viewBox', '0 0 980 315');
+
+const bpNodes = {
+  x1:   { x: 15,  y: 20,  w: 120, h: 52, label: 'x1',     data: '2.00',  grad: '-1.50', stepShowGrad: 6 },
+  w1:   { x: 15,  y: 92,  w: 120, h: 52, label: 'w1',     data: '-3.00', grad: '+1.00', stepShowGrad: 6 },
+  x2:   { x: 15,  y: 175, w: 120, h: 52, label: 'x2',     data: '0.00',  grad: '+0.50', stepShowGrad: 6 },
+  w2:   { x: 15,  y: 247, w: 120, h: 52, label: 'w2',     data: '1.00',  grad: '0.00',  stepShowGrad: 6 },
+
+  x1w1: { x: 215, y: 56,  w: 125, h: 52, label: 'x1*w1',  data: '-6.00', grad: '+0.50', stepShowGrad: 5 },
+  x2w2: { x: 215, y: 211, w: 125, h: 52, label: 'x2*w2',  data: '0.00',  grad: '+0.50', stepShowGrad: 5 },
+
+  sum:  { x: 420, y: 120, w: 130, h: 52, label: 'x1w1+x2w2', data: '-6.00', grad: '+0.50', stepShowGrad: 4 },
+  b:    { x: 420, y: 225, w: 130, h: 52, label: 'b (偏置)', data: '6.88',  grad: '+0.50', stepShowGrad: 4 },
+
+  n:    { x: 630, y: 155, w: 118, h: 52, label: 'n',      data: '0.88',  grad: '+0.50', stepShowGrad: 3 },
+  o:    { x: 840, y: 155, w: 125, h: 52, label: 'o = tanh(n)', data: '0.71', grad: '+1.00', stepShowGrad: 2 }
+};
+
+const bpOps = [
+  { id: 'op-m1', cx: 175, cy: 82,  sym: '*',    activeAt: 6 },
+  { id: 'op-m2', cx: 175, cy: 237, sym: '*',    activeAt: 6 },
+  { id: 'op-p1', cx: 380, cy: 146, sym: '+',    activeAt: 5 },
+  { id: 'op-p2', cx: 590, cy: 181, sym: '+',    activeAt: 4 },
+  { id: 'op-th', cx: 794, cy: 181, sym: 'tanh', activeAt: 3 }
+];
+
+const bpStepsInfo = [
+  {
+    title: '步骤 0：初始状态（还没开始计算）',
+    html: '我们有一个 2 输入神经元，给定输入 <code class="mono">x1=2, x2=0</code>，权重 <code class="mono">w1=-3, w2=1</code>，偏置 <code class="mono">b=6.8814</code>。点击 <b>“下一步”</b> 先走一遍前向传播！',
+    activeNodes: []
+  },
+  {
+    title: '步骤 1：前向传播 Forward（从左往右算出所有蓝色 data）',
+    html: '依次算出：<code class="mono">x1*w1 = -6.0</code>，<code class="mono">x2*w2 = 0.0</code>，相加得 <code class="mono">-6.0</code>，加上偏置 <code class="mono">b = 6.8814</code> 得 <code class="mono">n = 0.8814</code>，最后过激活函数 <code class="mono">o = tanh(0.8814) ≈ 0.7071</code>。此时所有梯度 <code class="mono">grad</code> 还是 0。',
+    activeNodes: ['x1','w1','x2','w2','x1w1','x2w2','sum','b','n','o']
+  },
+  {
+    title: '步骤 2：反向传播起点（o.grad = 1.0）',
+    html: '输出节点 <code class="mono">o</code> 对自己的导数恒为 <span class="tag-bwd">1.0</span>（自己增加 0.001，自己就增加 0.001）。反向传播正式从最右边出发！',
+    activeNodes: ['o']
+  },
+  {
+    title: '步骤 3：穿过激活函数 tanh（局部导数 = 1 - o²）',
+    html: '根据 <code class="mono">tanh</code> 求导公式：<code class="mono">n.grad = (1 - o²) × o.grad = (1 - 0.7071²) × 1.0 = (1 - 0.5) × 1.0 = </code> <span class="tag-bwd">+0.50</span>。<br/>（Karpathy 故意把 b 设成 6.8814，就是为了让这里的梯度刚好是漂亮的 0.5！）',
+    activeNodes: ['o', 'n']
+  },
+  {
+    title: '步骤 4：穿过加号 +（加法 = 梯度路由器）',
+    html: '加号只是把上游梯度 <b>原封不动复制</b> 给两个输入！所以 <code class="mono">x1w1+x2w2</code> 和偏置 <code class="mono">b</code> 的梯度直接拿到 <span class="tag-bwd">+0.50</span>。',
+    activeNodes: ['n', 'sum', 'b']
+  },
+  {
+    title: '步骤 5：再穿过一个加号 +（继续原样复制）',
+    html: '又遇到一个加号，继续把 <span class="tag-bwd">+0.50</span> 原封不动分给 <code class="mono">x1*w1</code> 和 <code class="mono">x2*w2</code>。',
+    activeNodes: ['sum', 'x1w1', 'x2w2']
+  },
+  {
+    title: '步骤 6：穿过乘号 *（乘法 = 乘以“对方的值”）→ 拿到权重梯度！',
+    html: '• <code class="mono">w1.grad = x1.data × (x1*w1).grad = 2.0 × 0.5 = </code> <span class="tag-bwd">+1.00</span>（增大 w1 会让 o 变大！）<br/>• <code class="mono">w2.grad = x2.data × (x2*w2).grad = 0.0 × 0.5 = </code> <span class="tag-bwd">0.00</span>（因为输入 x2=0，所以怎么调 w2 都没用！）<br/>• 同理 <code class="mono">x1.grad = (-3.0) × 0.5 = -1.50</code>，<code class="mono">x2.grad = 1.0 × 0.5 = +0.50</code>。',
+    activeNodes: ['x1w1', 'x2w2', 'x1', 'w1', 'x2', 'w2']
+  }
+];
+
+let currentBpStep = 0;
+
+function renderBpSvg() {
+  const s = currentBpStep;
+  const info = bpStepsInfo[s];
+  document.getElementById('bp-step-badge').textContent = `步骤 ${s} / 6`;
+  document.getElementById('bp-prev').disabled = (s === 0);
+  document.getElementById('bp-next').disabled = (s === 6);
+
+  document.getElementById('bp-explain').innerHTML = `
+    <div class="step-panel-title">${info.title}</div>
+    <div style="font-size:14px; color:var(--text-muted);">${info.html}</div>
+  `;
+
+  // Edges definition
+  const edges = [
+    { d: 'M 135 46 L 161 82',   activeAt: 6 },
+    { d: 'M 135 118 L 161 82',  activeAt: 6 },
+    { d: 'M 189 82 L 215 82',   activeAt: 6 },
+    { d: 'M 135 201 L 161 237', activeAt: 6 },
+    { d: 'M 135 273 L 161 237', activeAt: 6 },
+    { d: 'M 189 237 L 215 237', activeAt: 6 },
+    { d: 'M 340 82 L 366 146',  activeAt: 5 },
+    { d: 'M 340 237 L 366 146', activeAt: 5 },
+    { d: 'M 394 146 L 420 146', activeAt: 5 },
+    { d: 'M 550 146 L 576 181', activeAt: 4 },
+    { d: 'M 550 251 L 576 181', activeAt: 4 },
+    { d: 'M 604 181 L 630 181', activeAt: 4 },
+    { d: 'M 748 181 L 772 181', activeAt: 3 },
+    { d: 'M 816 181 L 840 181', activeAt: 3 }
+  ];
+
+  let svgHtml = '';
+
+  // Draw edges
+  edges.forEach(e => {
+    let stroke = '#cbd5e1';
+    let width = 2;
+    if (s === 1) { stroke = '#93c5fd'; width = 2.5; }
+    if (s >= 2 && s === e.activeAt) { stroke = '#e11d48'; width = 3.2; }
+    else if (s > e.activeAt) { stroke = '#fda4af'; width = 2.5; }
+    svgHtml += `<path d="${e.d}" fill="none" stroke="${stroke}" stroke-width="${width}"/>`;
+  });
+
+  // Draw op circles
+  bpOps.forEach(op => {
+    const isAct = (s === op.activeAt);
+    const fill = isAct ? '#fff1f2' : '#f8fafc';
+    const stroke = isAct ? '#e11d48' : '#94a3b8';
+    const r = op.sym.length > 1 ? 22 : 14;
+    svgHtml += `
+      <circle cx="${op.cx}" cy="${op.cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isAct ? 2.5 : 1.5}"/>
+      <text x="${op.cx}" y="${op.cy + 4}" text-anchor="middle" font-size="${op.sym.length > 1 ? 11 : 15}" font-weight="700" fill="${isAct ? '#be123c' : '#334155'}">${op.sym}</text>
+    `;
+  });
+
+  // Draw nodes
+  Object.entries(bpNodes).forEach(([key, n]) => {
+    const showData = s >= 1;
+    const showGrad = s >= n.stepShowGrad;
+    const isHighlight = info.activeNodes.includes(key);
+
+    let border = '#cbd5e1';
+    let bg = '#ffffff';
+    if (isHighlight && s === 1) { border = '#2563eb'; bg = '#eff6ff'; }
+    else if (isHighlight && s >= 2) { border = '#e11d48'; bg = '#fff1f2'; }
+    else if (showGrad) { border = '#fda4af'; }
+
+    svgHtml += `
+      <g>
+        <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${bg}" stroke="${border}" stroke-width="${isHighlight ? 2.4 : 1.5}"/>
+        <text x="${n.x + 8}" y="${n.y + 17}" font-size="11.5" font-weight="700" fill="#0f172a">${n.label}</text>
+        <text x="${n.x + 8}" y="${n.y + 34}" font-size="11" font-family="monospace" fill="#2563eb">data: ${showData ? n.data : '?'}</text>
+        <text x="${n.x + 8}" y="${n.y + 47}" font-size="11" font-family="monospace" font-weight="${showGrad ? '700' : '400'}" fill="${showGrad ? '#e11d48' : '#94a3b8'}">grad: ${showGrad ? n.grad : '0.00'}</text>
+      </g>
+    `;
+  });
+
+  bpSvg.innerHTML = svgHtml;
+  const viewport = bpSvg.parentElement;
+  const focus = [0, 0, 905, 760, 550, 345, 125][s];
+  viewport.scrollLeft = focus * bpSvg.clientWidth / 980 - viewport.clientWidth / 2;
+}
+
+function bpStep(delta) {
+  currentBpStep = Math.max(0, Math.min(6, currentBpStep + delta));
+  renderBpSvg();
+}
+function bpSet(step) {
+  currentBpStep = step;
+  renderBpSvg();
+}
+renderBpSvg();
+
+
+/* =========================================================
+   3. Real Micrograd Engine in JS for Live Training Simulator
+   ========================================================= */
+class Value {
+  constructor(data, children = [], op = '', label = '') {
+    this.data = data;
+    this.grad = 0.0;
+    this._backward = () => {};
+    this._prev = new Set(children);
+    this._op = op;
+    this.label = label;
+  }
+  add(other) {
+    other = other instanceof Value ? other : new Value(other);
+    const out = new Value(this.data + other.data, [this, other], '+');
+    out._backward = () => {
+      this.grad += out.grad;
+      other.grad += out.grad;
+    };
+    return out;
+  }
+  mul(other) {
+    other = other instanceof Value ? other : new Value(other);
+    const out = new Value(this.data * other.data, [this, other], '*');
+    out._backward = () => {
+      this.grad += other.data * out.grad;
+      other.grad += this.data * out.grad;
+    };
+    return out;
+  }
+  pow(n) {
+    const out = new Value(Math.pow(this.data, n), [this], `**${n}`);
+    out._backward = () => {
+      this.grad += (n * Math.pow(this.data, n - 1)) * out.grad;
+    };
+    return out;
+  }
+  sub(other) {
+    other = other instanceof Value ? other : new Value(other);
+    return this.add(other.mul(-1));
+  }
+  tanh() {
+    const t = Math.tanh(this.data);
+    const out = new Value(t, [this], 'tanh');
+    out._backward = () => {
+      this.grad += (1 - t * t) * out.grad;
+    };
+    return out;
+  }
+  backward() {
+    const topo = [];
+    const visited = new Set();
+    const build = (v) => {
+      if (!visited.has(v)) {
+        visited.add(v);
+        for (const child of v._prev) build(child);
+        topo.push(v);
+      }
+    };
+    build(this);
+    this.grad = 1.0;
+    for (let i = topo.length - 1; i >= 0; i--) {
+      topo[i]._backward();
+    }
+  }
+}
+
+// Seeded PRNG for nice reproducible start
+let seed = 42;
+function randUniform() {
+  seed = (seed * 1664525 + 1013904223) % 4294967296;
+  return (seed / 4294967296) * 2 - 1;
+}
+
+class Neuron {
+  constructor(nin, prefix = '') {
+    this.w = Array.from({ length: nin }, (_, i) => new Value(randUniform(), [], '', `${prefix}w${i}`));
+    this.b = new Value(randUniform(), [], '', `${prefix}b`);
+  }
+  call(x) {
+    let act = this.b;
+    for (let i = 0; i < this.w.length; i++) {
+      act = act.add(this.w[i].mul(x[i]));
+    }
+    return act.tanh();
+  }
+  parameters() { return [...this.w, this.b]; }
+}
+
+class Layer {
+  constructor(nin, nout, prefix = '') {
+    this.neurons = Array.from({ length: nout }, (_, i) => new Neuron(nin, `${prefix}${nout > 1 ? 'n' + i + '.' : ''}`));
+  }
+  call(x) {
+    const outs = this.neurons.map(n => n.call(x));
+    return outs.length === 1 ? outs[0] : outs;
+  }
+  parameters() { return this.neurons.flatMap(n => n.parameters()); }
+}
+
+class MLP {
+  constructor(nin, nouts) {
+    const sz = [nin, ...nouts];
+    this.layers = nouts.map((_, i) => new Layer(sz[i], sz[i + 1], i === nouts.length - 1 ? 'out.' : `L${i}.`));
+  }
+  call(x) {
+    let cur = x;
+    for (const layer of this.layers) cur = layer.call(cur);
+    return cur;
+  }
+  parameters() { return this.layers.flatMap(l => l.parameters()); }
+}
+
+// Karpathy's exact 4-sample dataset
+const xs = [
+  [2.0,  3.0, -1.0],
+  [3.0, -1.0,  0.5],
+  [0.5,  1.0,  1.0],
+  [1.0,  1.0, -1.0]
+];
+const ys = [1.0, -1.0, -1.0, 1.0];
+
+let model, simEpoch, lossHistory, lastParamSnapshots;
+
+function forwardAndLoss() {
+  const ypreds = xs.map(x => model.call(x));
+  let loss = new Value(0.0);
+  for (let i = 0; i < ys.length; i++) {
+    loss = loss.add(ypreds[i].sub(ys[i]).pow(2));
+  }
+  return { ypreds, loss };
+}
+
+function simReset() {
+  seed = Math.floor(Math.random() * 10000) + 1;
+  model = new MLP(3, [4, 1]); // 3*4+4 + 4*1+1 = 21 params
+  simEpoch = 0;
+  const { ypreds, loss } = forwardAndLoss();
+  lossHistory = [loss.data];
+  const outParams = model.layers[1].parameters();
+  lastParamSnapshots = outParams.map(p => ({
+    label: p.label,
+    oldVal: p.data,
+    grad: 0,
+    delta: 0,
+    newVal: p.data
+  }));
+  renderSimUI(ypreds, loss.data, null);
+}
+
+function simStep(times) {
+  const lr = parseFloat(document.getElementById('sim-lr').value);
+  const forgetZero = document.getElementById('sim-nozero').checked;
+  let prevLoss = lossHistory[lossHistory.length - 1];
+  let finalPreds, finalLoss;
+
+  for (let t = 0; t < times; t++) {
+    const { ypreds, loss } = forwardAndLoss();
+    if (!forgetZero) {
+      for (const p of model.parameters()) p.grad = 0.0;
+    }
+    loss.backward();
+
+    const outParams = model.layers[1].parameters();
+    lastParamSnapshots = outParams.map(p => {
+      const oldVal = p.data;
+      const delta = -lr * p.grad;
+      const newVal = oldVal + delta;
+      return { label: p.label, oldVal, grad: p.grad, delta, newVal };
+    });
+
+    for (const p of model.parameters()) {
+      p.data += -lr * p.grad;
+    }
+    simEpoch++;
+
+    // Re-evaluate loss after update so UI reflects new weights immediately
+    const after = forwardAndLoss();
+    finalPreds = after.ypreds;
+    finalLoss = after.loss.data;
+    lossHistory.push(finalLoss);
+    if (lossHistory.length > 80) lossHistory.shift();
+  }
+
+  renderSimUI(finalPreds, finalLoss, finalLoss - prevLoss);
+}
+
+function renderSimUI(ypreds, curLoss, deltaLoss) {
+  document.getElementById('st-step').textContent = simEpoch;
+  document.getElementById('st-loss').textContent = isFinite(curLoss) ? curLoss.toFixed(4) : '爆炸!';
+
+  const deltaEl = document.getElementById('st-delta');
+  if (deltaLoss === null) {
+    deltaEl.textContent = '-';
+    deltaEl.style.color = 'var(--text-light)';
+  } else {
+    deltaEl.textContent = (deltaLoss <= 0 ? '' : '+') + deltaLoss.toFixed(4);
+    deltaEl.style.color = deltaLoss <= 0 ? 'var(--upd)' : 'var(--bwd)';
+  }
+
+  // Predictions table
+  const predTbody = document.getElementById('sim-preds');
+  predTbody.innerHTML = xs.map((x, i) => {
+    const pred = ypreds[i].data;
+    const err = Math.pow(pred - ys[i], 2);
+    const good = err < 0.05;
+    return `
+      <tr>
+        <td class="mono">[${x.join(', ')}]</td>
+        <td class="mono"><b>${ys[i] > 0 ? '+1.0' : '-1.0'}</b></td>
+        <td class="mono" style="color:${good ? 'var(--upd)' : 'var(--fwd)'}; font-weight:700;">${pred >= 0 ? '+' : ''}${pred.toFixed(4)}</td>
+        <td class="mono" style="color:${good ? 'var(--upd)' : 'var(--text-muted)'}">${err.toFixed(4)} ${good ? '✅' : ''}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Params update table
+  const paramTbody = document.getElementById('sim-params');
+  paramTbody.innerHTML = lastParamSnapshots.map(p => {
+    const arrow = p.delta > 0.0001 ? '↑' : (p.delta < -0.0001 ? '↓' : '·');
+    const color = p.delta > 0 ? 'var(--upd)' : (p.delta < 0 ? 'var(--bwd)' : 'var(--text-light)');
+    return `
+      <tr>
+        <td class="mono"><b>${p.label}</b></td>
+        <td class="mono">${p.oldVal.toFixed(3)}</td>
+        <td class="mono" style="color:var(--bwd)">${p.grad >= 0 ? '+' : ''}${p.grad.toFixed(3)}</td>
+        <td class="mono" style="color:${color}; font-weight:700;">${p.delta >= 0 ? '+' : ''}${p.delta.toFixed(4)} ${arrow}</td>
+        <td class="mono" style="color:var(--upd); font-weight:700;">${p.newVal.toFixed(3)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Render Loss Chart SVG
+  const chart = document.getElementById('loss-chart');
+  const W = 420, H = 135, padL = 36, padR = 12, padT = 12, padB = 22;
+  const maxL = Math.max(0.5, ...lossHistory.map(v => Math.min(v, 20)));
+  const n = lossHistory.length;
+  const pts = lossHistory.map((v, i) => {
+    const clamped = Math.min(v, 20);
+    const x = n === 1 ? padL : padL + (i / (n - 1)) * (W - padL - padR);
+    const y = padT + (1 - clamped / maxL) * (H - padT - padB);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+
+  chart.innerHTML = `
+    <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#e2e8f0" stroke-width="1"/>
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="${padL - 4}" y="${padT + 8}" text-anchor="end" font-size="10" fill="#64748b">${maxL.toFixed(1)}</text>
+    <text x="${padL - 4}" y="${H - padB}" text-anchor="end" font-size="10" fill="#64748b">0.0</text>
+    <text x="${W - padR}" y="${H - 6}" text-anchor="end" font-size="10" fill="#64748b">Step ${simEpoch}</text>
+    ${n > 1 ? `<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" points="${pts.join(' ')}"/>` : ''}
+    <circle cx="${pts[pts.length-1].split(',')[0]}" cy="${pts[pts.length-1].split(',')[1]}" r="4" fill="#e11d48"/>
+  `;
+}
+
+simReset();
+
+/* Sidebar active link highlight on scroll */
+const sections = document.querySelectorAll('#micrograd section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (sec.getBoundingClientRect().top <= 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+</div>
