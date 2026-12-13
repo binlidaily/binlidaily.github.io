@@ -1,0 +1,942 @@
+---
+layout: post
+title: "Let's build the GPT Tokenizer：彻底揭秘 BPE 与大模型的“万恶之源”"
+subtitle: "Neural Networks: Zero to Hero 第 7 课 · UTF-8 字节流、BPE 压缩循环与 GPT-4 分词设计"
+excerpt: "解开大模型数不清字母和算术翻车的真正原因，从 UTF-8 字节流手写 BPE 分词算法并对比 GPT-2 / GPT-4 设计。"
+tags: [LLM, Karpathy, Tokenizer, BPE, minbpe]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-07-tokenizer/
+---
+<style>
+.content-shell--post:has(#lesson-07) { width: min(1600px, calc(100% - 24px)); }
+#lesson-07 {
+  border-radius: 16px;
+  overflow: visible;
+  
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --accent: #be185d;      /* Rose/Magenta theme for Lecture 7 */
+      --accent-bg: #fdf2f8;
+      --accent-border: #fbcfe8;
+
+      --fwd: #2563eb;
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --upd: #059669;
+      --upd-bg: #ecfdf5;
+      --upd-border: #a7f3d0;
+
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #ddd6fe;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .series-nav {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--accent-bg); color: var(--accent); }
+    .series-nav a.current { background: var(--accent); color: #fff; }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #4c0519 0%, #831843 52%, #be185d 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(131, 24, 67, 0.2);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fce7f3;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 27px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #fbcfe8;
+      max-width: 760px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.26); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 { font-size: 21px; margin-bottom: 12px; letter-spacing: -0.01em; }
+    .card h3 { font-size: 16.5px; margin: 20px 0 10px; color: var(--text); }
+    .card p { color: var(--text-muted); margin-bottom: 12px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.rose { background: var(--accent-bg); border-color: var(--accent); color: #831843; }
+    .callout.info { background: var(--fwd-bg); border-color: var(--fwd); color: #1e3a8a; }
+    .callout.warn { background: var(--warn-bg); border-color: var(--warn); color: #92400e; }
+    .callout.success { background: var(--upd-bg); border-color: var(--upd); color: #065f46; }
+
+    .tag-fwd { background: var(--fwd-bg); color: var(--fwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--upd-bg); color: var(--upd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-rose { background: var(--accent-bg); color: var(--accent); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mini-card h4 { font-size: 14.5px; margin-bottom: 6px; }
+    .mini-card p { font-size: 13.5px; margin-bottom: 0; }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .cm { color: #64748b; font-style: italic; }
+    .num { color: #fbbf24; }
+    .str { color: #34d399; }
+
+    .interactive-box {
+      border: 1.5px solid var(--accent-border);
+      background: linear-gradient(180deg, #fff5fa 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--accent);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: var(--surface-soft); }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.primary:hover { background: #9d174d; }
+    button.upd-btn { background: var(--upd); color: #fff; border-color: var(--upd); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    input[type="text"] {
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 14px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      outline: none;
+      width: 280px;
+      max-width: 100%;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    /* Token Pills */
+    .tok-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      min-height: 54px;
+    }
+    .tok-pill {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-soft);
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 12.5px;
+    }
+    .tok-pill.merged {
+      background: var(--upd-bg);
+      border-color: var(--upd-border);
+      color: #065f46;
+    }
+    .tok-pill.next-pair {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .tok-id { font-size: 10px; color: var(--text-light); }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .stat-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+    .stat-label { font-size: 11.5px; color: var(--text-light); }
+    .stat-val { font-size: 17px; font-weight: 800; font-family: "SF Mono", Menlo, monospace; margin-top: 2px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-soft); font-weight: 700; color: var(--text); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+    summary { font-weight: 600; cursor: pointer; color: var(--text); }
+    details p { margin-top: 10px; margin-bottom: 0; font-size: 14px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .grid-4, .stat-strip { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
+  }
+}
+</style>
+<div id="lesson-07">
+
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="series-nav">
+      <a href="/llm-course/" title="返回 LLM 课程目录">目录</a>
+      <a href="/llm-01-micrograd/" class="">1</a>
+      <a href="/llm-02-makemore-bigram/" class="">2</a>
+      <a href="/llm-03-makemore-batchnorm/" class="">3</a>
+      <a href="/llm-04-backprop-ninja/" class="">4</a>
+      <a href="/llm-05-wavenet/" class="">5</a>
+      <a href="/llm-06-gpt/" class="">6</a>
+      <a href="/llm-07-tokenizer/" class="current">7</a>
+    </div>
+    <div class="sidebar-title">本课复习目录</div>
+    <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
+      <li><a href="#quirks"><span class="toc-num">0</span>为什么 LLM 怪病全怪分词器？</a></li>
+      <li><a href="#utf8"><span class="toc-num">1</span>从 Unicode 到 UTF-8 字节流</a></li>
+      <li><a href="#bpe"><span class="toc-num">2</span>核心算法：BPE 压缩原理</a></li>
+      <li><a href="#bpe-lab"><span class="toc-num">3</span>互动实验：亲手跑 BPE 合并！</a></li>
+      <li><a href="#gpt4"><span class="toc-num">4</span>工业级升级：正则 + 特殊 Token</a></li>
+      <li><a href="#vocab-size"><span class="toc-num">5</span>tiktoken vs SentencePiece &amp; 词表权衡</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">6</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · Lecture 7</div>
+      <h1>Let's build the GPT Tokenizer：彻底揭秘 BPE 与大模型的“万恶之源”</h1>
+      <p>
+        第 6 课的迷你 GPT 是按单个字符喂数据的；但真实的 GPT-2、GPT-4、Llama 全都在神经网络前面套了一层独立的<b>分词器（Tokenizer）</b>！
+        这一课 Karpathy 带我们从零手写工业级 <b>Byte Pair Encoding (BPE)</b> 分词器（<code class="mono">minbpe</code>），并一口气解开“大模型为什么不会数字母、算术差、怕结尾空格”的全部谜团！
+      </p>
+      <div class="hero-links">
+        <a href="https://www.youtube.com/watch?v=zduSFxRajkE" target="_blank">YouTube 原视频 ↗</a>
+        <a href="https://github.com/karpathy/minbpe" target="_blank">GitHub: karpathy/minbpe ↗</a>
+        <a href="https://colab.research.google.com/drive/1y0KnCFZvGVf_odSfcNAws6kcDD7HsI0L" target="_blank">Colab Notebook ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#fdf2f8;color:#be185d;border:1px solid #fbcfe8;">约 65 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：大模型的“智障时刻”为何全怪 Tokenizer、UTF-8 字节流 + BPE 3 步压缩循环，以及 GPT-4 的正则预切分与特殊 Token。</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson07-tokenizer/tokenizer-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson07-tokenizer/tokenizer-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
+
+    <!-- Section 0: Why Tokenization causes LLM quirks -->
+    <section id="quirks" class="card">
+      <span class="section-tag">震撼开场</span>
+      <h2>0. 大模型最著名的 6 大“智障时刻”，其实全怪 Tokenizer！</h2>
+      <p>
+        大模型（Transformer）从头到尾根本没见过文字，它看到的只是一串<b>整数 ID</b>。而把文字切成整数块的过程，直接造就了 LLM 几乎所有让人哭笑不得的怪癖：
+      </p>
+
+      <div class="grid-3" style="margin-top:12px;">
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--accent);">
+          <h4>🍓 1. 不会拼写 / 倒背单词</h4>
+          <p>像 <code class="mono">.DefaultCellStyle</code> 或 <code class="mono">strawberry</code> 会被打包成 1~2 个整块 token，模型根本看不见里面的单个字母！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--warn);">
+          <h4>🔢 2. 简单加减法经常算错</h4>
+          <p>数字被按语料频次随意切分（如 <code class="mono">380</code> 是 1 块，<code class="mono">381</code> 却变成 <code class="mono">38</code>+<code class="mono">1</code>），导致对齐数位极其困难！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--fwd);">
+          <h4>🌏 3. 中文 / 非英语更费钱</h4>
+          <p>UTF-8 里 1 个汉字占 3 字节且语料英文占比高，同样意思的中文往往消耗英文 <b>2~3 倍</b> 的 token，上下文瞬间缩水！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--upd);">
+          <h4>🐍 4. GPT-2 写 Python 缩进崩盘</h4>
+          <p>GPT-2 把 4 个空格切成 4 个独立 token；GPT-4 专门修改正则把连续空格合并成 1 个 token，代码能力瞬间暴涨！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--purple);">
+          <h4>⚠️ 5. 结尾多打空格会变蠢</h4>
+          <p>英文单词通常和<b>前导空格</b>绑在一起（如 <code class="mono">" world"</code>）。你在提示词末尾多敲一个空格，会破坏常见 token 边界！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-top:3px solid var(--bwd);">
+          <h4>👻 6. SolidGoldMagikarp 故障词</h4>
+          <p>训练分词器时收入了某个 Reddit 怪词，但训练 LLM 时数据被洗掉了——这个 token 的 Embedding 从未更新，一触发就胡言乱语！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Unicode -> UTF-8 Bytes -->
+    <section id="utf8" class="card">
+      <span class="section-tag">第一步：底层编码</span>
+      <h2>1. 为什么不直接用 Unicode 码点？→ 必须先转 UTF-8 字节流！</h2>
+      <p>
+        Python 的 <code class="mono">ord("你") = 20320</code> 是 Unicode 码点。为什么不直接把 Unicode 码点当 token？
+        因为 Unicode 有超过 <b>15 万个字符</b>，词表太大且还在不断更新！
+      </p>
+      <div class="callout info">
+        <strong>现代大模型的标准起点：UTF-8 字节流（原始词表大小永远只有 256！）</strong><br/>
+        UTF-8 把全世界任何字符都变成 <code class="mono">0 ~ 255</code> 之间的字节序列：<br/>
+        • 英文 ASCII（如 <code class="mono">'a'</code>）→ <b>1 字节</b>：<code class="mono">[97]</code><br/>
+        • 中文汉字（如 <code class="mono">'你'</code>）→ <b>3 字节</b>：<code class="mono">[228, 189, 160]</code><br/>
+        • Emoji（如 <code class="mono">'👋'</code>）→ <b>4 字节</b>：<code class="mono">[240, 159, 145, 139]</code><br/>
+        <b>唯一缺点</b>：纯字节序列太长，Transformer 的注意力计算量按 <code class="mono">O(T²)</code> 爆炸！所以我们需要 <b>BPE 算法把常见字节对压缩成更短的 token</b>！
+      </div>
+    </section>
+
+    <!-- Section 2: BPE Algorithm -->
+    <section id="bpe" class="card" style="border:2px solid var(--accent-border);">
+      <span class="section-tag">第二步：核心算法</span>
+      <h2>2. BPE（Byte Pair Encoding）压缩算法：只需 3 步循环！</h2>
+      <p>
+        BPE 原本是 1994 年发明的<b>文本压缩算法</b>，核心思想简单到小学生都能听懂：
+      </p>
+
+      <div class="grid-3" style="margin:12px 0;">
+        <div class="mini-card" style="background:var(--fwd-bg); border-color:var(--fwd-border);">
+          <h4 style="color:var(--fwd);">① 统计相邻对频次</h4>
+          <p style="color:#1e3a8a;">扫描当前整数序列，数一数哪一对相邻数字 <code class="mono">(a, b)</code> 出现得最多。</p>
+        </div>
+        <div class="mini-card" style="background:var(--accent-bg); border-color:var(--accent-border);">
+          <h4 style="color:var(--accent);">② 发明一个新 ID</h4>
+          <p style="color:#831843;">给这对最频繁的 <code class="mono">(a, b)</code> 分配一个全新 ID（从 <code class="mono">256</code> 开始：256, 257, 258...），记入合并表 <code class="mono">merges</code>。</p>
+        </div>
+        <div class="mini-card" style="background:var(--upd-bg); border-color:var(--upd-border);">
+          <h4 style="color:var(--upd);">③ 全部替换，不断重复</h4>
+          <p style="color:#065f46;">把序列里所有 <code class="mono">(a, b)</code> 替换成新 ID！序列变短、词表变大，循环直到目标词表大小（如 50,257）！</p>
+        </div>
+      </div>
+
+      <h3>🚨 编码（encode）与解码（decode）的两个必背细节</h3>
+      <div class="grid-2">
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--accent);">
+          <h4>1. <code class="mono">encode(text)</code> 必须按 <code class="mono">merges</code> 的先后顺序合并！</h4>
+          <p>推理编码新文本时，<b>不能</b>在当前短文本里重新统计谁出现最多，而是每次找出当前文本中<b>在 <code class="mono">merges</code> 字典里编号最小（最早学会）的那一对</b>优先合并！</p>
+        </div>
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--bwd);">
+          <h4>2. <code class="mono">decode(ids)</code> 必须写 <code class="mono">errors="replace"</code>！</h4>
+          <p>大模型刚训练时可能会乱吐出不合法的残缺 UTF-8 字节序列，直接 <code class="mono">.decode("utf-8")</code> 会直接崩溃报错！加上 <code class="mono">errors="replace"</code> 会把非法字节安全替换成 <code class="mono"></code>。</p>
+        </div>
+      </div>
+
+<pre><span class="cm"># minbpe 核心训练循环（不到 15 行！）</span>
+vocab_size = <span class="num">276</span>                     <span class="cm"># 256 基础字节 + 20 次合并</span>
+num_merges = vocab_size - <span class="num">256</span>
+ids = list(tokens)                   <span class="cm"># 复制一份原始 UTF-8 字节列表</span>
+merges = {}                          <span class="cm"># (int, int) -> int</span>
+
+<span class="kw">for</span> i <span class="kw">in</span> range(num_merges):
+    stats = get_stats(ids)           <span class="cm"># 1. 统计所有相邻对频次</span>
+    pair = max(stats, key=stats.get) <span class="cm"># 2. 找出频次最高的那一对</span>
+    idx = <span class="num">256</span> + i                    <span class="cm"># 3. 分配新 ID</span>
+    ids = merge(ids, pair, idx)      <span class="cm"># 4. 把序列里的 pair 全部替换成 idx</span>
+    merges[pair] = idx               <span class="cm"># 5. 记录合并规则</span></pre>
+    </section>
+
+    <!-- Section 3: Interactive BPE Compressor Lab -->
+    <section id="bpe-lab" class="card">
+      <span class="section-tag">互动实验</span>
+      <h2>3. 动手实验室：亲眼看 BPE 一步步把文本压缩变短！</h2>
+      <p>
+        输入任意文本（默认是课程里用的维基百科经典例子 <code class="mono">aaabdaaabac</code>），点击 <b>“▶ 合并下一步”</b>，观察紫色高亮的最频繁相邻对如何一步步合并成新 token ID（256, 257, 258...）！
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🗜️ 实时 BPE 分词器训练演练场</div>
+          <div class="btn-row">
+            <input type="text" id="bpe-input" value="aaabdaaabac" />
+            <button onclick="loadPreset('aaabdaaabac')">aaabdaaabac</button>
+            <button onclick="loadPreset('abracadabra abracadabra')">abracadabra</button>
+            <button onclick="loadPreset('hello world hello world!')">hello world</button>
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-bottom:12px;">
+          <button id="bpe-step-btn" class="primary" onclick="bpeStep(1)">▶ 合并下一步（最高频对）</button>
+          <button id="bpe-step5-btn" class="upd-btn" onclick="bpeStep(5)">⏩ 连续合并 5 步</button>
+          <button onclick="bpeReset()">↺ 重置</button>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-box">
+            <div class="stat-label">原始字节长度</div>
+            <div class="stat-val" id="bpe-orig-len" style="color:var(--fwd)">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">当前 Token 长度</div>
+            <div class="stat-val" id="bpe-cur-len" style="color:var(--upd)">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">压缩倍率</div>
+            <div class="stat-val" id="bpe-ratio" style="color:var(--accent)">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">已合并次数</div>
+            <div class="stat-val" id="bpe-merges-cnt">0</div>
+          </div>
+        </div>
+
+        <div style="font-size:13px; font-weight:700; margin-bottom:6px; color:var(--text);">
+          当前 Token 序列 <span id="bpe-next-hint" style="font-weight:400; color:var(--accent);"></span>
+        </div>
+        <div id="bpe-tokens" class="tok-wrap"></div>
+
+        <div style="margin-top:14px;">
+          <div style="font-size:13px; font-weight:700; margin-bottom:6px; color:var(--text);">已学会的合并规则表（<code class="mono">merges</code>）</div>
+          <div id="bpe-rules" style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:10px 14px; font-size:13px; font-family:monospace; color:var(--text-muted);">
+            （还没有执行合并，点击上方“合并下一步”开始！）
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Industrial Upgrades (GPT-2 & GPT-4) -->
+    <section id="gpt4" class="card">
+      <span class="section-tag">工业级进阶</span>
+      <h2>4. 真实的 GPT-2 / GPT-4 分词器比基础 BPE 多了哪 2 个关键设计？</h2>
+
+      <h3>① 正则预切分（Regex Splitting）：禁止乱跨界合并！</h3>
+      <p>
+        如果直接对整篇文本跑 BPE，高频词 <code class="mono">dog</code> 可能会和后面的标点合并成 <code class="mono">dog.</code>、<code class="mono">dog!</code>、<code class="mono">dog?</code> 三个完全不同的 token，白白浪费宝贵的词表容量！
+      </p>
+      <div class="grid-2" style="margin:12px 0;">
+        <div class="mini-card" style="background:#fff; border-left:4px solid var(--fwd);">
+          <h4>GPT-2 正则规则（<code class="mono">gpt2</code>）</h4>
+          <p>在跑 BPE 前，先把文本按正则切成小块：把英文缩写（<code class="mono">'s, 't, 're, 'll</code>）、字母块、数字块、标点块彻底隔开，<b>只允许块内部做 BPE 合并</b>（同时允许单词带着前面的 1 个空格合并，如 <code class="mono">" dog"</code>）。</p>
+        </div>
+        <div class="mini-card" style="background:var(--upd-bg); border-left:4px solid var(--upd);">
+          <h4 style="color:#065f46;">GPT-4 正则升级（<code class="mono">cl100k_base</code>）</h4>
+          <p style="color:#065f46;">做了 3 项重要改进：<br/>
+          • 缩写大小写不敏感（<code class="mono">'S</code> 也能切出来）；<br/>
+          • <b>把连续空格合并</b>（极大提升 Python 代码效率！）；<br/>
+          • 数字最多 3 位一组（<code class="mono">\p{N}{1,3}</code>），不会合并出 8 位巨长数字！</p>
+        </div>
+      </div>
+
+      <h3>② 特殊控制 Token（Special Tokens）：绕过 BPE 直接注入！</h3>
+      <p>
+        像 <code class="mono">&lt;|endoftext|&gt;</code>（GPT-2 的第 50,257 号 token，ID = <code class="mono">50256</code>）、<code class="mono">&lt;|im_start|&gt;</code>、<code class="mono">&lt;|fim_prefix|&gt;</code> 等，用来分隔文档、标记对话角色（User / Assistant）或代码填空位置。
+        它们<b>绝不走 BPE 合并流程</b>，而是直接硬编码塞进词表；在给已有模型新增特殊 token 时，别忘了同步扩容模型输入层的 <code class="mono">Embedding</code> 和输出层的 <code class="mono">lm_head</code>！
+      </p>
+    </section>
+
+    <!-- Section 5: tiktoken vs SentencePiece & Vocab Size Tradeoff -->
+    <section id="vocab-size" class="card">
+      <span class="section-tag">选型与权衡</span>
+      <h2>5. 两大主流库对比 &amp; 词表大小（<code class="mono">vocab_size</code>）怎么选？</h2>
+
+      <table>
+        <thead>
+          <tr><th>对比维度</th><th>OpenAI <code class="mono">tiktoken</code>（GPT-2 / GPT-4）</th><th>Google <code class="mono">SentencePiece</code>（Llama / Mistral）</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>底层起点</b></td>
+            <td>先转 UTF-8 字节，再在字节上跑 BPE（永远不会出现未知词 <code class="mono">&lt;UNK&gt;</code>）</td>
+            <td>直接在 Unicode 字符上跑 BPE，对生僻字符开启 <code class="mono">byte_fallback=True</code> 回退到字节</td>
+          </tr>
+          <tr>
+            <td><b>训练 vs 推理</b></td>
+            <td>官方库主打极速推理（Rust 编写），不直接提供训练接口</td>
+            <td>训练 + 推理一体化，历史包袱多、配置项极复杂</td>
+          </tr>
+          <tr>
+            <td><b>空格处理</b></td>
+            <td>靠正则把空格留在词前面</td>
+            <td>把空格替换成特殊符号 <code class="mono">▁</code>（如 <code class="mono">▁hello</code>）</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout warn" style="margin-top:14px;">
+        <strong>⚖️ 词表大小（<code class="mono">vocab_size</code>）越大越好吗？</strong><br/>
+        • <b>太小（如 256）</b>：序列太长，注意力 <code class="mono">O(T²)</code> 算力爆炸，上下文窗口装不下几句话。<br/>
+        • <b>太大（如 100 万）</b>：① <code class="mono">Embedding</code> 和输出 <code class="mono">Softmax</code> 矩阵变得极庞大；② 大量生僻 token 在训练语料里几乎没出现过，导致欠拟合（甚至变成 Glitch Tokens）。<br/>
+        • <b>现代工业界甜点区</b>：<b>32K ~ 128K</b>（Llama 2: 32K · GPT-2: 50K · GPT-4: 100K · Llama 3: 128K）。
+      </div>
+    </section>
+
+    <!-- Section 6: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>6. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习第 7 课时，先试着不看答案回答这 4 个问题：</p>
+
+      <details>
+        <summary>Q1：为什么 BPE 的 encode() 在合并相邻对时，不能按当前句子里出现频次最高的来合并？</summary>
+        <p>必须严格按照<b>训练阶段 <code class="mono">merges</code> 字典里学会的先后顺序</b>（即新 ID 最小的 pair 优先合并）！因为后面的高级合并规则是建立在前面基础合并之上的，乱序合并会导致切出的 token ID 和模型训练时完全不一致。</p>
+      </details>
+
+      <details>
+        <summary>Q2：为什么 decode() 转字符串时必须加上 errors="replace"？</summary>
+        <p>UTF-8 对多字节序列有严格的格式规定（比如 3 字节汉字必须以特定二进制前缀开头）。大模型如果预测出一串不合法的字节组合，直接 <code class="mono">.decode('utf-8')</code> 会抛出 <code class="mono">UnicodeDecodeError</code> 崩溃，加上 <code class="mono">errors='replace'</code> 就能安全输出占位符 <code class="mono"></code>。</p>
+      </details>
+
+      <details>
+        <summary>Q3：GPT-4 的分词器相比 GPT-2 做了哪项改动，让写 Python 代码的效率大幅提升？</summary>
+        <p>GPT-4 修改了预切分正则表达式，<b>允许把连续多个空格合并成一个 token</b>！以前 Python 的 4 格、8 格缩进会白白消耗 4~8 个 token，现在只要 1 个 token，既省钱又让上下文能装下更多代码！</p>
+      </details>
+
+      <details>
+        <summary>Q4：什么是 SolidGoldMagikarp 故障词（Glitch Token）？它是怎么产生的？</summary>
+        <p>Tokenizer 和 LLM 是<b>分开训练</b>的。如果某个怪词（如 Reddit 用户名 <code class="mono">SolidGoldMagikarp</code>）大量出现在 Tokenizer 语料里被分配了专属 ID，但后来在清洗 LLM 预训练数据时被过滤掉了，那么这个 ID 对应的 Embedding 权重就从未被梯度更新过——推理时一旦触发，就会把完全随机的噪声向量送进网络导致模型发疯！</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   Interactive BPE Compressor Playground
+   ========================================================= */
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: false });
+
+let origBytes = [];
+let curIds = [];
+let vocab = {}; // id -> Uint8Array
+let mergesList = []; // [{a, b, newId, text, count}]
+let nextNewId = 256;
+
+function initVocab() {
+  vocab = {};
+  for (let i = 0; i < 256; i++) vocab[i] = new Uint8Array([i]);
+}
+
+function bytesToPretty(u8) {
+  const s = decoder.decode(u8);
+  return s.replace(/ /g, '␣').replace(/\n/g, '↵');
+}
+
+function getStats(ids) {
+  const counts = new Map();
+  for (let i = 0; i < ids.length - 1; i++) {
+    const key = ids[i] + ',' + ids[i + 1];
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return counts;
+}
+
+function getTopPair(ids) {
+  const stats = getStats(ids);
+  let bestKey = null, bestCount = 0;
+  for (const [k, c] of stats.entries()) {
+    if (c > bestCount) { bestCount = c; bestKey = k; }
+  }
+  if (!bestKey || bestCount < 2) return null;
+  const [a, b] = bestKey.split(',').map(Number);
+  return { a, b, count: bestCount };
+}
+
+function mergePair(ids, a, b, newId) {
+  const out = [];
+  let i = 0;
+  while (i < ids.length) {
+    if (i < ids.length - 1 && ids[i] === a && ids[i + 1] === b) {
+      out.push(newId);
+      i += 2;
+    } else {
+      out.push(ids[i]);
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function bpeReset() {
+  const raw = document.getElementById('bpe-input').value || 'aaabdaaabac';
+  initVocab();
+  origBytes = Array.from(encoder.encode(raw));
+  curIds = [...origBytes];
+  mergesList = [];
+  nextNewId = 256;
+  renderBPE();
+}
+
+function loadPreset(text) {
+  document.getElementById('bpe-input').value = text;
+  bpeReset();
+}
+
+function bpeStep(times) {
+  for (let t = 0; t < times; t++) {
+    const top = getTopPair(curIds);
+    if (!top) break;
+    const newId = nextNewId++;
+    const mergedBytes = new Uint8Array(vocab[top.a].length + vocab[top.b].length);
+    mergedBytes.set(vocab[top.a], 0);
+    mergedBytes.set(vocab[top.b], vocab[top.a].length);
+    vocab[newId] = mergedBytes;
+
+    curIds = mergePair(curIds, top.a, top.b, newId);
+    mergesList.push({
+      a: top.a, b: top.b, newId,
+      aTxt: bytesToPretty(vocab[top.a]),
+      bTxt: bytesToPretty(vocab[top.b]),
+      newTxt: bytesToPretty(mergedBytes),
+      count: top.count
+    });
+  }
+  renderBPE();
+}
+
+function renderBPE() {
+  const top = getTopPair(curIds);
+  document.getElementById('bpe-orig-len').textContent = origBytes.length;
+  document.getElementById('bpe-cur-len').textContent = curIds.length;
+  document.getElementById('bpe-ratio').textContent = (origBytes.length / Math.max(1, curIds.length)).toFixed(2) + 'x';
+  document.getElementById('bpe-merges-cnt').textContent = mergesList.length;
+
+  document.getElementById('bpe-step-btn').disabled = !top;
+  document.getElementById('bpe-step5-btn').disabled = !top;
+
+  const hintEl = document.getElementById('bpe-next-hint');
+  if (top) {
+    hintEl.textContent = `（下一步将合并高频对："${bytesToPretty(vocab[top.a])}" + "${bytesToPretty(vocab[top.b])}"，出现 ${top.count} 次 → 新 ID ${nextNewId}）`;
+  } else {
+    hintEl.textContent = '（所有相邻对都只出现 1 次，压缩完成 🎉！）';
+  }
+
+  // Mark positions belonging to the next pair to merge
+  const hiIdx = new Set();
+  if (top) {
+    for (let i = 0; i < curIds.length - 1; i++) {
+      if (curIds[i] === top.a && curIds[i + 1] === top.b) {
+        hiIdx.add(i); hiIdx.add(i + 1);
+        i++; // non-overlapping
+      }
+    }
+  }
+
+  document.getElementById('bpe-tokens').innerHTML = curIds.map((id, idx) => {
+    const cls = hiIdx.has(idx) ? 'next-pair' : (id >= 256 ? 'merged' : '');
+    return `
+      <span class="tok-pill ${cls}">
+        <span>${bytesToPretty(vocab[id])}</span>
+        <span class="tok-id">${id}</span>
+      </span>
+    `;
+  }).join('');
+
+  const rulesEl = document.getElementById('bpe-rules');
+  if (mergesList.length === 0) {
+    rulesEl.innerHTML = '（还没有执行合并，点击上方“合并下一步”开始！）';
+  } else {
+    rulesEl.innerHTML = mergesList.map((m, idx) =>
+      `<div>#${idx + 1}: (${m.a} "${m.aTxt}", ${m.b} "${m.bTxt}") → <b style="color:var(--upd)">${m.newId} "${m.newTxt}"</b> <span style="color:var(--text-light)">(原出现 ${m.count} 次)</span></div>`
+    ).join('');
+  }
+}
+
+document.getElementById('bpe-input').addEventListener('input', bpeReset);
+bpeReset();
+
+/* Sidebar active link highlight */
+const sections = document.querySelectorAll('section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+
+</div>

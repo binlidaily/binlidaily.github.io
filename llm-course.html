@@ -23,6 +23,8 @@ permalink: /llm-course/
   --orange-bg: #fff7ed;
   --indigo: #4f46e5;
   --indigo-bg: #eef2ff;
+  --pink: #be185d;
+  --pink-bg: #fdf2f8;
   --green: #059669;
   --green-bg: #ecfdf5;
   max-width: 960px;
@@ -175,6 +177,7 @@ a.llm-card:hover {
 .llm-card.is-orange .llm-no { color: var(--orange); }
 .llm-card.is-indigo .llm-no { color: var(--indigo); }
 .llm-card.is-emerald .llm-no { color: var(--green); }
+.llm-card.is-pink .llm-no { color: var(--pink); }
 .llm-card.is-planned .llm-no { color: var(--light); }
 .llm-tag {
   padding: 3px 9px;
@@ -241,7 +244,7 @@ a.llm-card:hover {
 
   <div class="llm-stats">
     <div class="llm-stat"><strong>8</strong><span>节主线课程</span></div>
-    <div class="llm-stat"><strong>6 / 8</strong><span>课已发布（含交互与视频）</span></div>
+    <div class="llm-stat"><strong>7 / 8</strong><span>课已发布（含交互与视频）</span></div>
     <div class="llm-stat"><strong>100%</strong><span>真实代码与交互实验</span></div>
   </div>
 
@@ -319,14 +322,14 @@ a.llm-card:hover {
         <span class="llm-status">已发布 · 含因果掩码实验室与语音总结视频</span>
       </a>
 
-      <div class="llm-card is-planned">
+      <a class="llm-card is-published is-pink" href="/llm-07-tokenizer/">
         <div>
           <div class="llm-card-top"><span class="llm-no">LESSON 07</span><span class="llm-tag">minbpe</span></div>
-          <h4>模型眼里没有“字”，只有 Token：手写 BPE 分词算法</h4>
-          <p>从 UTF-8 字节流手写 BPE，顺带解开大模型数不清字母、算不好算术的真正原因。</p>
+          <h4>Let's build the GPT Tokenizer：彻底揭秘 BPE 与大模型的“万恶之源”</h4>
+          <p>从 UTF-8 字节流手写 BPE 压缩循环，揭开大模型数不清字母、算术翻车的真正原因与 GPT-4 分词设计。</p>
         </div>
-        <span class="llm-status">规划中 · 待更新</span>
-      </div>
+        <span class="llm-status">已发布 · 含 BPE 压缩实验室与语音总结视频</span>
+      </a>
 
       <div class="llm-card is-planned">
         <div>
