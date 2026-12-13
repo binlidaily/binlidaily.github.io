@@ -429,10 +429,10 @@ permalink: /llm-05-wavenet/
   <aside class="sidebar">
     <div class="series-nav">
       <a href="/llm-course/" title="返回 LLM 课程目录">目录</a>
-      <a href="/llm-01-micrograd/" class="">1</a>
-      <a href="/llm-02-makemore-bigram/" class="">2</a>
-      <a href="/llm-03-makemore-batchnorm/" class="">3</a>
-      <a href="/llm-04-backprop-ninja/" class="">4</a>
+      <a href="/llm-01-micrograd/">1</a>
+      <a href="/llm-02-makemore-bigram/">2</a>
+      <a href="/llm-03-makemore-batchnorm/">3</a>
+      <a href="/llm-04-backprop-ninja/">4</a>
       <a href="/llm-05-wavenet/" class="current">5</a>
     </div>
     <div class="sidebar-title">本课复习目录</div>
@@ -466,6 +466,7 @@ permalink: /llm-05-wavenet/
         这一课 Karpathy 带我们实现 DeepMind 经典的 <b>WaveNet 树状层次架构</b>，把代码重构成优雅的 <code class="mono">Sequential</code> 积木，揪出一个超隐蔽的 <b>3D BatchNorm Bug</b>，并彻底戳破“1D 卷积”的神秘感！
       </p>
       <div class="hero-links">
+        <a href="https://www.youtube.com/watch?v=t3YJ5hKiMQ0" target="_blank">YouTube 原视频 ↗</a>
         <a href="https://github.com/karpathy/makemore" target="_blank">GitHub: karpathy/makemore ↗</a>
         <a href="https://colab.research.google.com/drive/1CXVEmCO_7r7WYZGb5qnjfyxTvQa13g5X" target="_blank">Colab Notebook ↗</a>
       </div>
@@ -719,6 +720,11 @@ permalink: /llm-05-wavenet/
           </tr>
         </tbody>
       </table>
+      <div class="callout success" style="margin-top:16px;">
+        <strong>🧭 彩蛋：视频结尾 Karpathy 的 2 条进阶提示</strong><br/>
+        • <b>与 WaveNet 原论文的差异</b>：本课实现了 WaveNet 最核心的<b>树状层次扩张结构（Dilated Hierarchical Tree）</b>；原论文中还有<b>残差连接（Residual Connections）</b>、<b>跳跃连接（Skip Connections）</b>和<b>门控激活（Gated Tanh×Sigmoid）</b>，能让更深的网络更容易训练。<br/>
+        • <b>真实炼丹工程习惯</b>：做评估前别忘把所有层切到推理模式（<code class="mono">layer.training = False</code>）；另外 Jupyter Notebook 适合原型探索，真正调参冲指标时应迁移到脚本，系统地记录每次实验的超参数与 Val Loss！
+      </div>
     </section>
 
     <!-- Section 6: Quick Review Cheat Sheet -->
