@@ -1,0 +1,881 @@
+---
+layout: post
+title: "Building a WaveNet：告别粗暴压扁，用“二叉树”逐层融合长上下文！"
+subtitle: "Neural Networks: Zero to Hero 第 5 课 · 层次感受野、FlattenConsecutive 与 3D BatchNorm Bug"
+excerpt: "从粗暴压扁到二叉树两两融合，亲手搭建 Sequential 积木与 3D 形状追踪器，抓出 BatchNorm1d 的隐蔽 Bug。"
+tags: [LLM, Karpathy, WaveNet, 1D卷积, BatchNorm]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-05-wavenet/
+---
+<style>
+.content-shell--post:has(#lesson-05) { width: min(1600px, calc(100% - 24px)); }
+#lesson-05 {
+  border-radius: 16px;
+  overflow: visible;
+  
+    & {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+
+      --accent: #4f46e5;      /* Indigo theme for Lecture 5 */
+      --accent-bg: #eef2ff;
+      --accent-border: #c7d2fe;
+
+      --fwd: #2563eb;
+      --fwd-bg: #eff6ff;
+      --fwd-border: #bfdbfe;
+
+      --bwd: #e11d48;
+      --bwd-bg: #fff1f2;
+      --bwd-border: #fecdd3;
+
+      --upd: #059669;
+      --upd-bg: #ecfdf5;
+      --upd-border: #a7f3d0;
+
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+
+    & {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15.5px;
+    }
+
+    code, pre, .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr minmax(0, min(960px, 100% - 488px)) 1fr;
+      max-width: 1600px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 80px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .series-nav {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .series-nav a {
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 7px;
+      text-decoration: none;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .series-nav a:hover { background: var(--accent-bg); color: var(--accent); }
+    .series-nav a.current { background: var(--accent); color: #fff; }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-light);
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .toc {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .toc a:hover, .toc a.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .toc-num {
+      font-size: 11px;
+      font-weight: 700;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc a.active .toc-num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .legend-box {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-left: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #4338ca 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #e0e7ff;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 27px;
+      line-height: 1.3;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      color: #c7d2fe;
+      max-width: 760px;
+      font-size: 15px;
+    }
+
+    .hero-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-links a {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .hero-links a:hover { background: rgba(255, 255, 255, 0.24); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-bg);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card h2 { font-size: 21px; margin-bottom: 12px; letter-spacing: -0.01em; }
+    .card h3 { font-size: 16.5px; margin: 20px 0 10px; color: var(--text); }
+    .card p { color: var(--text-muted); margin-bottom: 12px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14.5px;
+    }
+    .callout.indigo { background: var(--accent-bg); border-color: var(--accent); color: #312e81; }
+    .callout.info { background: var(--fwd-bg); border-color: var(--fwd); color: #1e3a8a; }
+    .callout.warn { background: var(--warn-bg); border-color: var(--warn); color: #92400e; }
+    .callout.danger { background: var(--bwd-bg); border-color: var(--bwd); color: #881337; }
+    .callout.success { background: var(--upd-bg); border-color: var(--upd); color: #065f46; }
+
+    .tag-fwd { background: var(--fwd-bg); color: var(--fwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-bwd { background: var(--bwd-bg); color: var(--bwd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-upd { background: var(--upd-bg); color: var(--upd); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+    .tag-ind { background: var(--accent-bg); color: var(--accent); padding: 1px 6px; border-radius: 5px; font-weight: 600; font-size: 0.92em; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+    .mini-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mini-card h4 { font-size: 14.5px; margin-bottom: 6px; }
+    .mini-card p { font-size: 13.5px; margin-bottom: 0; }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .cm { color: #64748b; font-style: italic; }
+    .num { color: #fbbf24; }
+    .str { color: #34d399; }
+
+    .interactive-box {
+      border: 1.5px solid var(--accent-border);
+      background: linear-gradient(180deg, #f5f7ff 0%, #ffffff 100%);
+      border-radius: 14px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .interactive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .interactive-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-live {
+      font-size: 11px;
+      background: var(--accent);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .slider-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .slider-item label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .svg-wrap svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-soft); font-weight: 700; color: var(--text); font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+
+    details {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+    }
+    summary { font-weight: 600; cursor: pointer; color: var(--text); }
+    details p { margin-top: 10px; margin-bottom: 0; font-size: 14px; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 20px 18px; }
+    }
+  
+  p { text-indent: 0 !important; }
+  h2, h3 { border-bottom: none; padding-bottom: 0; font-family: inherit; }
+  .sidebar { justify-self: end; width: 248px; }
+  .main { grid-column: 2; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 60px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; }
+    .main { grid-column: 1; }
+  }
+}
+</style>
+<div id="lesson-05">
+
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="series-nav">
+      <a href="/llm-course/" title="返回 LLM 课程目录">目录</a>
+      <a href="/llm-01-micrograd/" class="">1</a>
+      <a href="/llm-02-makemore-bigram/" class="">2</a>
+      <a href="/llm-03-makemore-batchnorm/" class="">3</a>
+      <a href="/llm-04-backprop-ninja/" class="">4</a>
+      <a href="/llm-05-wavenet/" class="current">5</a>
+    </div>
+    <div class="sidebar-title">本课复习目录</div>
+    <ul class="toc">
+      <li><a href="#summary-video"><span class="toc-num">▶</span>1 分钟语音总结视频</a></li>
+      <li><a href="#why"><span class="toc-num">0</span>为什么用 WaveNet？</a></li>
+      <li><a href="#refactor"><span class="toc-num">1</span>PyTorch 风格 Sequential 重构</a></li>
+      <li><a href="#tree-demo"><span class="toc-num">2</span>互动①：树状感受野点击图</a></li>
+      <li><a href="#flatten"><span class="toc-num">3</span>互动②：FlattenConsecutive 追踪</a></li>
+      <li><a href="#bn-bug"><span class="toc-num">4</span>🚨 3D BatchNorm 隐蔽大坑</a></li>
+      <li><a href="#conv"><span class="toc-num">5</span>卷积的本质与 Loss 演进表</a></li>
+      <li><a href="#cheatsheet"><span class="toc-num">6</span>3 分钟考前速查 &amp; 自测</a></li>
+    </ul>
+
+    <div class="legend-box">
+      <div class="sidebar-title" style="padding:0; margin-bottom:2px;">配色图例</div>
+      <div class="legend-item"><span class="dot" style="background:var(--accent)"></span><span><b>靛蓝</b>：当前选中节点 / 层次融合</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--upd)"></span><span><b>绿色</b>：感受野覆盖 / 优化成果</span></div>
+      <div class="legend-item"><span class="dot" style="background:var(--bwd)"></span><span><b>红色</b>：传统痛点 / 3D BN 陷阱</span></div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-badge">Neural Networks: Zero to Hero · Makemore Part 5</div>
+      <h1>Building a WaveNet：告别粗暴压扁，用“二叉树”逐层融合长上下文！</h1>
+      <p>
+        当上下文窗口从 3 个字符扩大到 <b>8 个字符</b> 时，传统 MLP 一步把 8 个字全压扁塞进隐藏层会消化不良。
+        这一课 Karpathy 带我们实现 DeepMind 经典的 <b>WaveNet 树状层次架构</b>，把代码重构成优雅的 <code class="mono">Sequential</code> 积木，揪出一个超隐蔽的 <b>3D BatchNorm Bug</b>，并彻底戳破“1D 卷积”的神秘感！
+      </p>
+      <div class="hero-links">
+        <a href="https://github.com/karpathy/makemore" target="_blank">GitHub: karpathy/makemore ↗</a>
+        <a href="https://colab.research.google.com/drive/1CXVEmCO_7r7WYZGb5qnjfyxTvQa13g5X" target="_blank">Colab Notebook ↗</a>
+      </div>
+    </header>
+    <section id="summary-video" class="card" style="padding:24px 28px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <div>
+          <span class="section-tag" style="margin-bottom:6px;">配套语音总结视频</span>
+          <h2 style="margin:0;border:0;padding:0;font-size:20px;">🎬 1 分钟看懂本课核心脉络</h2>
+        </div>
+        <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#eef2ff;color:#4f46e5;border:1px solid #c7d2fe;">约 65 秒 · 1080p · 中文语音讲解</span>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:14.5px;text-indent:0;">1 分钟串讲：二叉树逐层融合 vs 老 MLP 粗暴压扁、FlattenConsecutive(2) 形状追踪、3D BatchNorm1d 隐蔽 Bug 与一维卷积本质。</p>
+      <video controls preload="metadata" poster="/img/AI/llm-v2/lesson05-wavenet/wavenet-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.10);">
+        <source src="/img/AI/llm-v2/lesson05-wavenet/wavenet-summary.mp4" type="video/mp4">
+        你的浏览器暂不支持 HTML5 视频。
+      </video>
+    </section>
+
+
+    <!-- Section 0: Why WaveNet -->
+    <section id="why" class="card">
+      <span class="section-tag">核心动机</span>
+      <h2>0. 为什么不能继续用老 MLP？“粗暴压扁” vs “逐层融合”</h2>
+      <p>
+        之前我们只看前 3 个字母（<code class="mono">block_size = 3</code>），现在想让模型看前 <b>8 个字母</b>（<code class="mono">block_size = 8</code>）来预测第 9 个字母。两种融合方式高下立判：
+      </p>
+
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="mini-card" style="background:var(--bwd-bg); border-color:var(--bwd-border);">
+          <h4 style="color:#881337;">❌ 传统扁平 MLP（一步压扁）</h4>
+          <p style="color:#881337;">
+            一上来就把 8 个字母的向量 <code class="mono">(B, 8, 10)</code> 直接拼接成一条长向量 <code class="mono">(B, 80)</code>，一口气塞进第一个隐藏层。
+            就像让人一口吞下 8 个词立刻做决定——<b>信息压缩太猛、太快</b>，很难学出“先看相邻双字、再看四字词根、最后看全名”的层次结构。
+          </p>
+        </div>
+
+        <div class="mini-card" style="background:var(--upd-bg); border-color:var(--upd-border);">
+          <h4 style="color:#065f46;">✅ WaveNet（淘汰赛二叉树，两两融合）</h4>
+          <p style="color:#065f46;">
+            像世界杯淘汰赛一样分 3 轮慢慢融合：<br/>
+            • <b>第 1 层</b>：8 个字 → 两两融合 → <b>4 个双字特征</b><br/>
+            • <b>第 2 层</b>：4 个双字 → 两两融合 → <b>2 个四字特征</b><br/>
+            • <b>第 3 层</b>：2 个四字 → 融合 → <b>1 个全局八字特征</b> → 预测下个字母！
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Sequential Refactoring & Smooth Loss -->
+    <section id="refactor" class="card">
+      <span class="section-tag">工程重构</span>
+      <h2>1. 搭建 PyTorch 风格的 <code class="mono">Sequential</code> 积木系统 + 平滑 Loss 曲线</h2>
+      <p>
+        在正式写 WaveNet 之前，Karpathy 先把代码做了彻底的模块化重构，让你一眼看懂现代 PyTorch 代码是怎么组织的：
+      </p>
+
+      <div class="grid-3" style="margin:12px 0;">
+        <div class="mini-card" style="border-top:3px solid var(--accent);">
+          <h4><code class="mono">Embedding</code> 层</h4>
+          <p>把原本裸露的词表矩阵 <code class="mono">C[x]</code> 封装成标准层，自动管理参数。</p>
+        </div>
+        <div class="mini-card" style="border-top:3px solid var(--upd);">
+          <h4><code class="mono">Sequential</code> 容器</h4>
+          <p>把所有层装进一个列表，前向传播只需 <code class="mono">for layer in layers: x = layer(x)</code>，告别面条代码！</p>
+        </div>
+        <div class="mini-card" style="border-top:3px solid var(--warn);">
+          <h4>平滑“毛毛虫” Loss</h4>
+          <p>20 万步 Loss 抖动太剧烈？一行 <code class="mono">lossi.view(-1, 1000).mean(1)</code> 每千步取平均，瞬间变成丝滑曲线！</p>
+        </div>
+      </div>
+
+<pre>model = Sequential([
+    Embedding(vocab_size, n_embd),
+    FlattenConsecutive(<span class="num">2</span>), Linear(n_embd * <span class="num">2</span>, n_hidden, bias=<span class="kw">False</span>), BatchNorm1d(n_hidden), Tanh(),
+    FlattenConsecutive(<span class="num">2</span>), Linear(n_hidden * <span class="num">2</span>, n_hidden, bias=<span class="kw">False</span>), BatchNorm1d(n_hidden), Tanh(),
+    FlattenConsecutive(<span class="num">2</span>), Linear(n_hidden * <span class="num">2</span>, n_hidden, bias=<span class="kw">False</span>), BatchNorm1d(n_hidden), Tanh(),
+    Linear(n_hidden, vocab_size),
+])</pre>
+    </section>
+
+    <!-- Section 2: Interactive WaveNet Binary Tree & Receptive Field -->
+    <section id="tree-demo" class="card">
+      <span class="section-tag">互动图解 ①</span>
+      <h2>2. 点击树上任意节点，直观感受“层次感受野（Receptive Field）”</h2>
+      <p>
+        WaveNet 每一层只把相邻两个节点合并，感受野（能看到的原始输入字符数）呈指数翻倍：<b>1 → 2 → 4 → 8</b>。
+        点击下面任意一个节点，看看它到底“看到了”哪几个输入字母！
+      </p>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">🌳 WaveNet 二叉树层次融合演示</div>
+          <span class="badge-live">点击任意圆角框高亮感受野</span>
+        </div>
+
+        <div class="svg-wrap">
+          <svg id="tree-svg" viewBox="0 0 760 275" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+
+        <div id="tree-info" style="margin-top:12px; background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px 16px; font-size:13.5px; color:var(--text-muted);"></div>
+      </div>
+    </section>
+
+    <!-- Section 3: FlattenConsecutive & 3D Shape Tracker -->
+    <section id="flatten" class="card">
+      <span class="section-tag">核心积木 &amp; 互动 ②</span>
+      <h2>3. 灵魂积木 <code class="mono">FlattenConsecutive(2)</code> 与 3D 张量形状追踪器</h2>
+      <p>
+        PyTorch 矩阵乘法有个超爽的特性：<b>只有最后一维参与乘法，前面的所有维度都被当成并行 Batch 同时算！</b>
+        例如 <code class="mono">(32, 4, 20) @ (20, 68) = (32, 4, 68)</code> —— 4 组双字特征共享同一份权重矩阵并行计算！
+      </p>
+
+<pre><span class="kw">class</span> <span class="fn">FlattenConsecutive</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, n):
+        self.n = n                           <span class="cm"># 每次把连续 n 个时间步拼在一起（WaveNet 取 n=2）</span>
+
+    <span class="kw">def</span> <span class="fn">__call__</span>(self, x):
+        B, T, C = x.shape                    <span class="cm"># 例如 (32, 8, 24)</span>
+        x = x.view(B, T // self.n, C * self.n)  <span class="cm"># 变成 (32, 4, 48) —— 时间步减半，通道数翻倍！</span>
+        <span class="kw">if</span> x.shape[<span class="num">1</span>] == <span class="num">1</span>:                  <span class="cm"># 到达树顶 (32, 1, 256) 时</span>
+            x = x.squeeze(<span class="num">1</span>)                 <span class="cm"># 去掉多余的 1 维 → 变回 2D (32, 256)</span>
+        self.out = x
+        <span class="kw">return</span> self.out</pre>
+
+      <div class="interactive-box">
+        <div class="interactive-header">
+          <div class="interactive-title">📐 WaveNet 3D 张量形状实时追踪器</div>
+          <span class="badge-live">拖动滑块实时看每层输出形状</span>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div class="slider-item">
+            <label><span>Batch 大小 B</span><span id="wn-b-lbl" class="mono" style="color:var(--fwd)">32</span></label>
+            <input id="wn-b" type="range" min="4" max="64" step="4" value="32" />
+          </div>
+          <div class="slider-item">
+            <label><span>词嵌入维度 n_embd</span><span id="wn-e-lbl" class="mono" style="color:var(--upd)">24</span></label>
+            <input id="wn-e" type="range" min="8" max="48" step="2" value="24" />
+          </div>
+          <div class="slider-item">
+            <label><span>隐藏层宽度 n_hidden</span><span id="wn-h-lbl" class="mono" style="color:var(--accent)">128</span></label>
+            <input id="wn-h" type="range" min="32" max="256" step="16" value="128" />
+          </div>
+        </div>
+
+        <div style="background:#fff; border:1px solid var(--border); border-radius:12px; padding:6px 12px; overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>网络层（Sequential 顺序）</th>
+                <th>输出张量形状</th>
+                <th>物理含义</th>
+              </tr>
+            </thead>
+            <tbody id="wn-shape-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: The Sneaky 3D BatchNorm Bug -->
+    <section id="bn-bug" class="card" style="border:2px solid var(--bwd-border);">
+      <span class="section-tag" style="background:var(--bwd-bg); color:var(--bwd);">🚨 本课最大避坑点</span>
+      <h2>4. 超级隐蔽的 Bug：<code class="mono">BatchNorm1d</code> 遇到 3D 张量时会悄悄算错！</h2>
+      <p>
+        前面第 3 课写的 <code class="mono">BatchNorm1d</code> 只考虑了 2D 张量 <code class="mono">(B, C)</code>。当 WaveNet 喂进来 3D 张量 <code class="mono">(32, 4, 128)</code> 时，PyTorch 广播机制会让程序<b>静默跑通、完全不报错</b>，但统计量其实是错的！
+      </p>
+
+      <div class="grid-2" style="margin:12px 0;">
+        <div class="mini-card" style="background:var(--bwd-bg); border-color:var(--bwd-border);">
+          <h4 style="color:#881337;">❌ 隐蔽 Bug：<code class="mono">x.mean(0, keepdim=True)</code></h4>
+          <p class="mono" style="color:#881337; font-size:12.5px; margin-bottom:6px;">
+            输入: (32, 4, 128) → 均值形状: <b>(1, 4, 128)</b>
+          </p>
+          <p style="color:#881337;">
+            它只沿第 0 维求平均，把 <b>4 个时间位置当成了彼此独立的 4 套均值方差</b>！不仅每组只用了 32 个数估算（噪声大），更严重的是 <code class="mono">running_mean</code> 变成了 <code class="mono">(1, 4, 128)</code>，破坏了通道级归一化的语义！
+          </p>
+        </div>
+
+        <div class="mini-card" style="background:var(--upd-bg); border-color:var(--upd-border);">
+          <h4 style="color:#065f46;">✅ 正确修复：<code class="mono">dim = 0 if x.ndim == 2 else (0, 1)</code></h4>
+          <p class="mono" style="color:#065f46; font-size:12.5px; margin-bottom:6px;">
+            输入: (32, 4, 128) → 均值形状: <b>(1, 1, 128)</b>
+          </p>
+          <p style="color:#065f46;">
+            同时沿 <b>Batch 维(0) 和 时间维(1)</b> 求均值方差！每个通道都聚合了 <code class="mono">32 × 4 = 128</code> 个数，统计更稳，且 <code class="mono">running_mean</code> 干净地保持 128 个通道的均值！
+          </p>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <strong>⚠️ 对比 PyTorch 官方 <code class="mono">nn.BatchNorm1d</code> 的格式差异：</strong><br/>
+        PyTorch 官方要求 3D 输入必须是 <code class="mono">(N, C, L)</code>（通道在第 1 维），而我们手写的版本遵循 NLP / Transformer 习惯，使用 <code class="mono">(N, L, C)</code>（通道在最后一维）。用官方 <code class="mono">nn.BatchNorm1d</code> 时千万别忘了 <code class="mono">transpose(1, 2)</code>！
+      </div>
+    </section>
+
+    <!-- Section 5: Convolution & Loss Progression -->
+    <section id="conv" class="card">
+      <span class="section-tag">融会贯通</span>
+      <h2>5. 什么是“卷积（1D Convolution）”？以及验证集 Loss 演进表</h2>
+      <p>
+        很多初学者把“卷积神经网络”想得非常神秘，Karpathy 用一句大白话彻底戳破了窗户纸：
+      </p>
+
+      <div class="callout indigo">
+        <strong>💡 卷积（Convolution）本质上就是一个“滑动窗口的 for 循环”！</strong><br/>
+        假设一个名字有 8 个预测位置。如果用我们的 WaveNet，需要对每个位置切一个长度为 8 的窗口喂进去算；
+        而用 <b>1D 卷积（Conv1d）</b>，相当于把同一个线性权重过滤器沿着整条序列<b>从左往右滑动计算</b>，并且把 Python 的 <code class="mono">for</code> 循环下沉到 CUDA/C++ 底层并行执行，还能<b>复用相邻位置重合的中间节点</b>——数学完全一样，但速度大幅提升！
+      </div>
+
+      <h3>📈 一路升级的验证集 Loss 演进（越低越好）</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>模型版本</th>
+            <th>上下文长度</th>
+            <th>参数量</th>
+            <th>Val Loss</th>
+            <th>关键改进</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Part 3 基线 MLP</b></td>
+            <td class="mono">3 字符</td>
+            <td class="mono">~12K</td>
+            <td class="mono">~2.105</td>
+            <td>只看前 3 字，信息太短</td>
+          </tr>
+          <tr>
+            <td><b>8 字扁平 MLP</b></td>
+            <td class="mono">8 字符</td>
+            <td class="mono">~22K</td>
+            <td class="mono" style="color:var(--warn); font-weight:700;">~2.029</td>
+            <td>上下文变长，但一步压扁太粗暴</td>
+          </tr>
+          <tr>
+            <td><b>WaveNet（同参数量）</b></td>
+            <td class="mono">8 字符</td>
+            <td class="mono">~22K</td>
+            <td class="mono" style="color:var(--accent); font-weight:700;">~2.022</td>
+            <td>树状分层融合 + 修复 3D BN Bug</td>
+          </tr>
+          <tr>
+            <td><b>WaveNet（扩大规模）</b></td>
+            <td class="mono">8 字符</td>
+            <td class="mono">~76K</td>
+            <td class="mono" style="color:var(--upd); font-weight:700;">~1.993 🎉</td>
+            <td>首次跌破 2.0 大关！（<code class="mono">n_embd=24, n_hidden=128</code>）</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Section 6: Quick Review Cheat Sheet -->
+    <section id="cheatsheet" class="card">
+      <span class="section-tag">考前速查</span>
+      <h2>6. 3 分钟快速复习卡 &amp; 自我检测</h2>
+      <p>下次复习第 5 课时，先试着不看答案回答这 4 个问题：</p>
+
+      <details>
+        <summary>Q1：输入形状是 (32, 8, 24)，经过 FlattenConsecutive(2) 之后变成什么形状？</summary>
+        <p>变成 <code class="mono"><b>(32, 4, 48)</b></code>！时间维 <code class="mono">T</code> 除以 2（8 → 4），特征维 <code class="mono">C</code> 乘以 2（24 → 48），把每相邻 2 个字符拼成一组。</p>
+      </details>
+
+      <details>
+        <summary>Q2：为什么 3D 张量 (32, 4, 128) 进入手写 BatchNorm1d 时，求均值必须写 dim=(0, 1) 而不是 dim=0？</summary>
+        <p>因为每个通道的统计量应该跨整个 Batch（32）和所有时间步（4）一起计算（共 128 个数），输出形状 <code class="mono">(1, 1, 128)</code>。只写 <code class="mono">dim=0</code> 会把 4 个时间步拆开单独统计成 <code class="mono">(1, 4, 128)</code>，导致样本太少且语义错误。</p>
+      </details>
+
+      <details>
+        <summary>Q3：为什么 Karpathy 说“卷积本质上只是滑动窗口的 for 循环”？</summary>
+        <p>1D 卷积对序列上每个相邻窗口应用同一份线性权重矩阵，数学上和我们的 <code class="mono">FlattenConsecutive + Linear</code> 滑动应用完全等价；优势在于底层 C++/CUDA 并行执行且复用重叠的中间激活值，大幅提速。</p>
+      </details>
+
+      <details>
+        <summary>Q4：训练 20 万步画 Loss 曲线噪点太大看不清趋势，Karpathy 用了哪一行技巧？</summary>
+        <p><code class="mono">torch.tensor(lossi).view(-1, 1000).mean(1)</code> —— 把每 1000 步的 Loss 排成一行取平均，瞬间消除 Mini-batch 抖动，清晰看到整体下降趋势和学习率衰减拐点！</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   1. Interactive WaveNet Binary Tree Receptive Field
+   ========================================================= */
+const chars = ['.', '.', '.', '.', 'e', 'm', 'm', 'a'];
+const nodes = [
+  ...chars.map((c, i) => ({ id: `L0_${i}`, layer: 0, x: 90 + i * 88, y: 235, label: `'${c}'`, leaves: [i] })),
+  { id: 'L1_0', layer: 1, x: 134, y: 170, label: '双字0', leaves: [0, 1], children: ['L0_0', 'L0_1'] },
+  { id: 'L1_1', layer: 1, x: 310, y: 170, label: '双字1', leaves: [2, 3], children: ['L0_2', 'L0_3'] },
+  { id: 'L1_2', layer: 1, x: 486, y: 170, label: '双字2', leaves: [4, 5], children: ['L0_4', 'L0_5'] },
+  { id: 'L1_3', layer: 1, x: 662, y: 170, label: '双字3', leaves: [6, 7], children: ['L0_6', 'L0_7'] },
+  { id: 'L2_0', layer: 2, x: 222, y: 102, label: '四字左', leaves: [0, 1, 2, 3], children: ['L1_0', 'L1_1'] },
+  { id: 'L2_1', layer: 2, x: 574, y: 102, label: '四字右', leaves: [4, 5, 6, 7], children: ['L1_2', 'L1_3'] },
+  { id: 'L3_0', layer: 3, x: 398, y: 36,  label: '全局融合 → 预测', leaves: [0, 1, 2, 3, 4, 5, 6, 7], children: ['L2_0', 'L2_1'] }
+];
+const nodeMap = Object.fromEntries(nodes.map(n => [n.id, n]));
+let selectedNodeId = 'L2_1';
+
+function getSubtreeIds(id, acc = new Set()) {
+  acc.add(id);
+  const n = nodeMap[id];
+  if (n && n.children) n.children.forEach(c => getSubtreeIds(c, acc));
+  return acc;
+}
+
+function renderTree() {
+  const activeSet = getSubtreeIds(selectedNodeId);
+  const sel = nodeMap[selectedNodeId];
+  let svg = `
+    <text x="10" y="40" font-size="11.5" fill="#64748b">L3 (T=1)</text>
+    <text x="10" y="106" font-size="11.5" fill="#64748b">L2 (T=2)</text>
+    <text x="10" y="174" font-size="11.5" fill="#64748b">L1 (T=4)</text>
+    <text x="10" y="239" font-size="11.5" fill="#64748b">输入(T=8)</text>
+  `;
+
+  for (const n of nodes) {
+    if (!n.children) continue;
+    for (const cid of n.children) {
+      const c = nodeMap[cid];
+      const hi = activeSet.has(n.id) && activeSet.has(cid);
+      svg += `<line x1="${c.x}" y1="${c.y}" x2="${n.x}" y2="${n.y}" stroke="${hi ? '#4f46e5' : '#cbd5e1'}" stroke-width="${hi ? 3 : 1.6}"/>`;
+    }
+  }
+
+  for (const n of nodes) {
+    const isSel = n.id === selectedNodeId;
+    const inSub = activeSet.has(n.id);
+    const fill = isSel ? '#4f46e5' : (inSub ? '#059669' : '#ffffff');
+    const stroke = isSel ? '#4f46e5' : (inSub ? '#059669' : '#cbd5e1');
+    const textFill = (isSel || inSub) ? '#ffffff' : '#0f172a';
+    const w = n.layer === 3 ? 136 : (n.layer === 0 ? 44 : 64);
+    const h = 28;
+    svg += `
+      <g style="cursor:pointer" onclick="selectTreeNode('${n.id}')">
+        <rect x="${n.x - w/2}" y="${n.y - h/2}" width="${w}" height="${h}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.5 : 1.5}"/>
+        <text x="${n.x}" y="${n.y + 4}" text-anchor="middle" font-size="12" font-family="monospace" font-weight="700" fill="${textFill}">${n.label}</text>
+      </g>
+    `;
+  }
+
+  document.getElementById('tree-svg').innerHTML = svg;
+  const seenChars = sel.leaves.map(i => `'${chars[i]}'`).join(', ');
+  document.getElementById('tree-info').innerHTML = `
+    当前选中节点：<span class="tag-ind">${sel.label}</span>（第 ${sel.layer} 层）
+    &nbsp;|&nbsp; 它的<b>感受野（看到的输入字符）</b>共 <span class="tag-upd">${sel.leaves.length} 个</span>：<code class="mono">[${seenChars}]</code>。<br/>
+    ${sel.layer === 3 ? '到达树顶后，所有 8 个字符的信息都已完成逐层融合，直接送入最后一层线性分类器预测下一个字符！' : '试着点击更上层的节点，看看感受野如何每次翻倍（1 → 2 → 4 → 8）！'}
+  `;
+}
+
+function selectTreeNode(id) {
+  selectedNodeId = id;
+  renderTree();
+}
+renderTree();
+
+/* =========================================================
+   2. Interactive WaveNet Shape Tracker
+   ========================================================= */
+const wnB = document.getElementById('wn-b');
+const wnE = document.getElementById('wn-e');
+const wnH = document.getElementById('wn-h');
+
+function renderWNShapes() {
+  const B = parseInt(wnB.value, 10);
+  const E = parseInt(wnE.value, 10);
+  const H = parseInt(wnH.value, 10);
+  document.getElementById('wn-b-lbl').textContent = B;
+  document.getElementById('wn-e-lbl').textContent = E;
+  document.getElementById('wn-h-lbl').textContent = H;
+
+  const rows = [
+    ['输入索引 Xb', `(${B}, 8)`, '每个样本包含前 8 个字符的整数编号'],
+    ['Embedding(27, ' + E + ')', `(${B}, 8, ${E})`, '把每个字符查表映射成 ' + E + ' 维向量'],
+    ['FlattenConsecutive(2)', `(${B}, 4, ${E*2})`, '第 1 轮两两拼接：时间步 8→4，通道翻倍'],
+    ['Linear(' + (E*2) + ', ' + H + ') + BN + Tanh', `(${B}, 4, ${H})`, '4 组双字并行融合（注意 3D BN 沿 dim=(0,1)！）'],
+    ['FlattenConsecutive(2)', `(${B}, 2, ${H*2})`, '第 2 轮两两拼接：时间步 4→2，通道翻倍'],
+    ['Linear(' + (H*2) + ', ' + H + ') + BN + Tanh', `(${B}, 2, ${H})`, '2 组四字并行融合'],
+    ['FlattenConsecutive(2)', `(${B}, ${H*2})`, '第 3 轮拼接：时间步 2→1，自动 squeeze 变回 2D！'],
+    ['Linear(' + (H*2) + ', ' + H + ') + BN + Tanh', `(${B}, ${H})`, '全局 8 字上下文表示'],
+    ['Linear(' + H + ', 27)', `(${B}, 27)`, '输出 27 个候选字符的 logits！']
+  ];
+
+  document.getElementById('wn-shape-table').innerHTML = rows.map(([layer, shape, desc], idx) => `
+    <tr>
+      <td class="mono" style="font-weight:600;">${layer}</td>
+      <td class="mono" style="font-weight:700; color:${idx === 2 || idx === 4 || idx === 6 ? 'var(--accent)' : 'var(--upd)'};">${shape}</td>
+      <td>${desc}</td>
+    </tr>
+  `).join('');
+}
+
+[wnB, wnE, wnH].forEach(el => el.addEventListener('input', renderWNShapes));
+renderWNShapes();
+
+/* Sidebar active link highlight */
+const sections = document.querySelectorAll('section[id]');
+const tocLinks = document.querySelectorAll('.toc a');
+window.addEventListener('scroll', () => {
+  let current = sections[0].id;
+  for (const sec of sections) {
+    if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+  }
+  tocLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+
+</div>

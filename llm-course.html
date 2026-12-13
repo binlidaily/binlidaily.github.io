@@ -21,6 +21,8 @@ permalink: /llm-course/
   --teal-bg: #f0fdfa;
   --orange: #ea580c;
   --orange-bg: #fff7ed;
+  --indigo: #4f46e5;
+  --indigo-bg: #eef2ff;
   --green: #059669;
   --green-bg: #ecfdf5;
   max-width: 960px;
@@ -171,6 +173,7 @@ a.llm-card:hover {
 .llm-card.is-purple .llm-no { color: var(--purple); }
 .llm-card.is-teal .llm-no { color: var(--teal); }
 .llm-card.is-orange .llm-no { color: var(--orange); }
+.llm-card.is-indigo .llm-no { color: var(--indigo); }
 .llm-card.is-planned .llm-no { color: var(--light); }
 .llm-tag {
   padding: 3px 9px;
@@ -237,7 +240,7 @@ a.llm-card:hover {
 
   <div class="llm-stats">
     <div class="llm-stat"><strong>8</strong><span>节主线课程</span></div>
-    <div class="llm-stat"><strong>4 / 8</strong><span>课已发布（含交互与视频）</span></div>
+    <div class="llm-stat"><strong>5 / 8</strong><span>课已发布（含交互与视频）</span></div>
     <div class="llm-stat"><strong>100%</strong><span>真实代码与交互实验</span></div>
   </div>
 
@@ -297,14 +300,14 @@ a.llm-card:hover {
       </div>
     </div>
     <div class="llm-grid">
-      <div class="llm-card is-planned">
+      <a class="llm-card is-published is-indigo" href="/llm-05-wavenet/">
         <div>
           <div class="llm-card-top"><span class="llm-no">LESSON 05</span><span class="llm-tag">makemore · WaveNet</span></div>
-          <h4>让模型看见更长上下文：从平铺拼接到层级融合</h4>
-          <p>为什么不能一口气把所有历史拼在一起？用树状层级结构感受序列建模的瓶颈。</p>
+          <h4>Building a WaveNet：告别粗暴压扁，用“二叉树”逐层融合长上下文</h4>
+          <p>点击树节点体验层次感受野，追踪 FlattenConsecutive(2) 的 3D 张量变形，抓出 BatchNorm1d 隐蔽 Bug。</p>
         </div>
-        <span class="llm-status">规划中 · 待更新</span>
-      </div>
+        <span class="llm-status">已发布 · 含感受野交互树与语音总结视频</span>
+      </a>
 
       <div class="llm-card is-planned">
         <div>
