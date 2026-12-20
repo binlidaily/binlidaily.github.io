@@ -1,0 +1,504 @@
+---
+layout: page
+title: 现代 LLM 全景课程
+subtitle: 8 大模块 41 课 · 原创样例、开源模型实跑与全链路工程实战
+permalink: /llm-mastery-course/
+---
+
+<style>
+.lm-v2 {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --soft: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #475569;
+  --light: #64748b;
+  --blue: #2563eb;
+  --blue-bg: #eff6ff;
+  --purple: #7c3aed;
+  --purple-bg: #f5f3ff;
+  --amber: #b45309;
+  --amber-bg: #fffbeb;
+  --cyan: #0369a1;
+  --cyan-bg: #f0f9ff;
+  --green: #059669;
+  --green-bg: #ecfdf5;
+  --teal: #0f766e;
+  --teal-bg: #f0fdfa;
+  --rose: #be123c;
+  --rose-bg: #fff1f2;
+  --indigo: #4338ca;
+  --indigo-bg: #eef2ff;
+  max-width: 980px;
+  margin: 0 auto;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+}
+.lm-v2 p { text-indent: 0 !important; }
+.lm-track-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  border-radius: 12px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.lm-track-bar a {
+  color: var(--blue);
+  font-weight: 700;
+  text-decoration: none;
+}
+.lm-track-bar a:hover { text-decoration: underline; }
+.lm-hero {
+  background: linear-gradient(135deg, #0b1220 0%, #162447 52%, #1d4ed8 100%);
+  color: #fff;
+  border-radius: 18px;
+  padding: 32px 34px;
+  margin-bottom: 22px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .14);
+}
+.lm-hero-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, .22);
+  border: 1px solid rgba(110, 231, 183, .42);
+  color: #d1fae5;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  margin-bottom: 12px;
+}
+.lm-hero h2 {
+  margin: 0 0 10px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font-family: inherit !important;
+  font-size: 25px !important;
+  color: #fff !important;
+  line-height: 1.35;
+}
+.lm-hero p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 14.8px;
+  line-height: 1.78;
+}
+.lm-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 0 0 24px;
+}
+.lm-stat {
+  padding: 16px 14px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+}
+.lm-stat strong {
+  display: block;
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--blue);
+  font-family: "SF Mono", Menlo, monospace;
+}
+.lm-stat span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lm-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 26px;
+}
+.lm-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.lm-pill {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lm-pill.active { background: #0f172a; border-color: #0f172a; color: #fff; }
+.lm-search {
+  width: 220px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+.lm-phase { margin: 36px 0; }
+.lm-phase-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--border);
+}
+.lm-phase-no {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #fff;
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.m1 .lm-phase-no { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+.m2 .lm-phase-no { background: linear-gradient(135deg, #7c3aed, #5b21b6); }
+.m3 .lm-phase-no { background: linear-gradient(135deg, #d97706, #b45309); }
+.m4 .lm-phase-no { background: linear-gradient(135deg, #0284c7, #0369a1); }
+.m5 .lm-phase-no { background: linear-gradient(135deg, #059669, #047857); }
+.m6 .lm-phase-no { background: linear-gradient(135deg, #0d9488, #0f766e); }
+.m7 .lm-phase-no { background: linear-gradient(135deg, #be123c, #9f1239); }
+.m8 .lm-phase-no { background: linear-gradient(135deg, #4338ca, #312e81); }
+.lm-phase-head h3 {
+  margin: 0 0 3px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font-family: inherit !important;
+  font-size: 19px !important;
+  color: var(--text);
+}
+.lm-phase-head p { margin: 0; font-size: 13.8px; color: var(--muted); }
+.lm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.lm-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.lm-card.is-current {
+  border-color: #60a5fa;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  box-shadow: 0 4px 18px rgba(37, 99, 235, .10);
+}
+.lm-card.is-planned { background: #fbfcfe; border-style: dashed; box-shadow: none; }
+.lm-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lm-no {
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--blue);
+}
+.m2 .lm-no { color: var(--purple); }
+.m3 .lm-no { color: var(--amber); }
+.m4 .lm-no { color: var(--cyan); }
+.m5 .lm-no { color: var(--green); }
+.m6 .lm-no { color: var(--teal); }
+.m7 .lm-no { color: var(--rose); }
+.m8 .lm-no { color: var(--indigo); }
+.lm-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.lm-tag.is-live { background: var(--green-bg); color: var(--green); }
+.lm-card h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--text);
+}
+.lm-card p {
+  margin: 0;
+  font-size: 13.2px;
+  line-height: 1.62;
+  color: var(--muted);
+}
+.lm-meta {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 12.2px;
+  color: var(--light);
+  line-height: 1.55;
+}
+.lm-meta strong { color: var(--muted); }
+.lm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--light);
+}
+.lm-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+.lm-card.is-current .lm-status { color: var(--blue); }
+.lm-card.is-current .lm-status::before { background: var(--blue); }
+.lm-card.is-published .lm-status { color: var(--green); }
+.lm-card.is-published .lm-status::before { background: var(--green); }
+.lm-foot {
+  margin: 36px 0 8px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+@media (max-width: 780px) {
+  .lm-stats { grid-template-columns: repeat(2, 1fr); }
+  .lm-grid { grid-template-columns: 1fr; }
+  .lm-hero { padding: 24px 20px; }
+  .lm-search { width: 100%; }
+}
+</style>
+
+<div class="lm-v2">
+  <div class="lm-track-bar">
+    <span><strong>双轨 LLM 课程体系：</strong>本页为「现代 LLM 全景掌握线（41 课）」，承接 Karpathy 手写代码实战线。</span>
+    <a href="{{ '/llm-course/' | relative_url }}">← 切换到 Karpathy 10 课实战线（已完结）</a>
+  </div>
+
+  <div class="lm-hero">
+    <span class="lm-hero-badge">v2.0 · 8 大模块 41 课 · 严格单向零倒置依赖</span>
+    <h2>现代大语言模型全景拆解：直觉讲透、本地实跑、源码对齐与高质视频</h2>
+    <p>每一课采用“反直觉痛点开场 → 精准生活化类比 → 本地实跑开源模型（以 Qwen 等主流模型为例）开颅看真数据 → 演化逻辑收束到公式与源码”的讲法。覆盖现代 Transformer 源码对齐、GPU Roofline 与预训练工程、解码约束与科学评测、SFT/LoRA/DPO/GRPO 深度思考、量化并发部署、混合 RAG/Agent 与安全红队。</p>
+  </div>
+
+  <div class="lm-stats">
+    <div class="lm-stat"><strong>8</strong><span>大递进模块</span></div>
+    <div class="lm-stat"><strong>41</strong><span>节深度拆解课</span></div>
+    <div class="lm-stat"><strong>01</strong><span>当前精学中</span></div>
+    <div class="lm-stat"><strong>Qwen</strong><span>全流程真跑实测</span></div>
+  </div>
+
+  <div class="lm-controls">
+    <div class="lm-pills" id="lm-pills">
+      <button class="lm-pill active" data-phase="all" type="button">全部 (41)</button>
+      <button class="lm-pill" data-phase="m1" type="button">M01 入口表征</button>
+      <button class="lm-pill" data-phase="m2" type="button">M02 架构源码</button>
+      <button class="lm-pill" data-phase="m3" type="button">M03 算力预训</button>
+      <button class="lm-pill" data-phase="m4" type="button">M04 解码评测</button>
+      <button class="lm-pill" data-phase="m5" type="button">M05 后训思考</button>
+      <button class="lm-pill" data-phase="m6" type="button">M06 推理部署</button>
+      <button class="lm-pill" data-phase="m7" type="button">M07 RAG安全</button>
+      <button class="lm-pill" data-phase="m8" type="button">M08 桥梁终期</button>
+    </div>
+    <input class="lm-search" id="lm-search" type="search" placeholder="搜索课程关键词（如 RoPE/GRPO）..." />
+  </div>
+
+  <div id="lm-root"></div>
+
+  <div class="lm-foot">
+    <strong>更新与双端实验同步方式：</strong>每课实验 Notebook 统一存放在本站仓库 <code>notebooks/llm-mastery/</code> 目录下——本机用 <strong>JupyterLab (MPS)</strong> 离线秒跑，跨电脑或需要免费 CUDA T4 GPU 时直接点击卡片上的 <strong>Open in Colab</strong> 在线运行，两端天然同步。每课精学完后，同步沉淀为交互式博客图文笔记并配套精修科普视频上线。第 40 课直接与本站 <a href="{{ '/multimodal-course/' | relative_url }}">多模态学习课程</a> 衔接。
+  </div>
+</div>
+
+<script>
+(function() {
+  const DATA = [
+    {
+      id: "m1", no: "M01", title: "入口、表征与范式：一句话怎么变成概率？",
+      desc: "承接 Karpathy 基础，切入 Qwen2.5 真实词表、Weight Tying、上下文表征分叉与解码器架构动机。",
+      lessons: [
+        { no: "01", state: "current", tag: "正在精学", title: "一句话进大模型，到底经历了哪几关？（全透明 X 光透视）", hook: "末尾 6 字完全相同，改了开头职业为何从“处方”秒切到“罚单”？揭秘 Weight Tying 共享 15.1% 参数与 28 层 Logit Lens 脑内演化。", ex: "医生/交警开单对照 · Qwen2.5-1.5B 全链路实跑", nb: "notebooks/llm-mastery/lesson01_pipeline.ipynb" },
+        { no: "02", state: "planned", tag: "Fast-Track", title: "生产级 Tokenizer 深坑：数字切分、大词表代价与 Token Healing", hook: "跳过基础 BPE，直击工业暗坑：为什么“了一”合一块、“100”拆三位？对比不同主流分词器压缩率与边界粘连。", ex: "数字/中文/代码缩进切分对比（Qwen2.5 vs tiktoken）" },
+        { no: "03", state: "planned", tag: "Fast-Track", title: "静态 Embedding vs 上下文表征、Tied Weights 与“预测即压缩”", hook: "为何现代 Decoder 第 0 层词向量做不好词类比？追踪 L0→L14→L27 多义词分叉，核算交叉熵、PPL 与 BPB。", ex: "「发烧」跨语境向量分叉 · 逐词 BPB 压缩账" },
+        { no: "04", state: "planned", tag: "前置动机", title: "架构之争：当年 8 项输给 BERT，为什么 Decoder-only 一统天下？", hook: "Encoder / Enc-Dec / Prefix-LM / Decoder 四强对决：为何生成归纯解码器，而检索与重排仍离不开双向 Encoder？", ex: "Causal vs Prefix-LM 掩码与多轮缓存复用实测" }
+      ]
+    },
+    {
+      id: "m2", no: "M02", title: "现代 Transformer 心脏与开源源码对齐",
+      desc: "按“卡在哪 → 怎么改”拆透现代解码器每个零件，并亲手拼出极简版开源模型源码与官方权重逐位对齐。",
+      lessons: [
+        { no: "05", state: "planned", tag: "核心机制", title: "自注意力 QKV 与现代架构细节：读到“他”时，模型如何精准锁定主角？", hook: "Winograd 歧义句一词之差指代反转；拆解 QKV 分工与主流模型为何对 QKV Bias 做出不同取舍。", ex: "保安/小偷指代热图 · Qwen2.5 eager 注意力提取" },
+        { no: "06", state: "planned", tag: "深度进阶", title: "多头分工、因果掩码、Induction Heads 与 Attention Sink", hook: "1536→12×128 拆头到底增不增加计算量？揭秘复制头与开头无意义 Token 吸走海量注意力的真相。", ex: "12 头自动分工观测 · 复制头与 Attention Sink 实测" },
+        { no: "07", state: "planned", tag: "核心数学", title: "位置编码进化史：RoPE 表盘夹角与 rope_theta = 1,000,000 的秘密", hook: "靠复数旋转让内积只取决于相对距离 n−m；精读 Qwen2RotaryEmbedding 并对比 10k vs 1M 衰减曲线。", ex: "时钟双针夹角类比 · RoPE 平移恒等式验证" },
+        { no: "08", state: "planned", tag: "知识机制", title: "FFN 与 SwiGLU：知识藏在注意力里，还是藏在门控神经元里？", hook: "顺着 ReLU → GELU → SwiGLU 拆解双路门控；用 Hook 置零 FFN vs Attn 亲眼看事实知识崩塌。", ex: "《红楼梦》作者微创切除实验 · SwiGLU 门控剖析" },
+        { no: "09", state: "planned", tag: "源码里程碑", title: "Residual Stream、RMSNorm、QK-Norm 与从零对齐开源解码器源码", hook: "破解百层深网稳定与 Massive Activations；150 行手拼完整现代 Decoder 加载官方 safetensors 实现 max_diff < 1e-4！", ex: "L0→L27 范数曲线 · 对齐 Qwen2.5 官方权重里程碑" },
+        { no: "10", state: "planned", tag: "架构压缩", title: "注意力压缩：MHA → MQA → GQA → DeepSeek MLA 低秩矩阵吸收", hook: "推理 KV 显存墙怎么破？拆解 Qwen 12Q/2KV 6 倍压缩，并手写 40 行 PyTorch MLA 验证矩阵吸收。", ex: "repeat_kv 源码 + MLA 低秩投影等价推导" },
+        { no: "11", state: "planned", tag: "稀疏架构", title: "混合专家 MoE：总参上万亿、每次只算一小撮，为什么还得几十张卡扛？", hook: "总参定显存、激活参定算力；手写 Top-2 Router 复现路由塌缩与 DeepSeek 无辅助损失 Bias 均衡。", ex: "医院分诊台类比 · 8-Expert 路由塌缩与带宽实测" },
+        { no: "12", state: "planned", tag: "前沿架构", title: "后 Transformer 探索：线性注意力、DeltaNet、Mamba（SSM）与 Hybrid 架构", hook: "O(N²) 精准查回 vs O(N) 固定状态笔记本的根本博弈，看懂现代混合注意力架构的设计取舍。", ex: "50 行状态递推实现 · 长程键值回忆上限对比" }
+      ]
+    },
+    {
+      id: "m3", no: "M03", title: "硬件账本、缩放定律与预训练工程",
+      desc: "先吃透 GPU Roofline 与显存四笔账，再推导 Scaling Laws、数据清洗合成、训练动力学与分布式 6D 并行。",
+      lessons: [
+        { no: "13", state: "planned", tag: "硬件基石", title: "GPU 架构、Roofline 模型、MFU 与 C ≈ 6ND 从哪来？", hook: "一眼判断算子卡在计算还是搬砖，手推前向 2ND + 反向 4ND，并在 M1 Pro 实测 Roofline 脊点。", ex: "M1 Pro ~26 FLOPs/Byte 脊点实测 Profiler" },
+        { no: "14", state: "planned", tag: "显存精算", title: "混合精度与训练显存四笔账：FP32/FP16/BF16/FP8 与激活重计算", hook: "在 Qwen2.5-0.5B 上真跑反传与 AdamW，逐字节核对四笔账，开启 Gradient Checkpointing 看显存断崖下降。", ex: "0.5B 真训练显存监控 · 精度数值范围解析" },
+        { no: "15", state: "planned", tag: "IO-Aware", title: "FlashAttention、Online Softmax 与算子融合：故意重算为何快 5 倍？", hook: "案板（SRAM）vs 冷库（HBM）IO 墙；手写 40 行分块 Online Softmax 做 HBM 字节统计与等价校验。", ex: "分块 Online Softmax 数值验证 + MPS 显存曲线" },
+        { no: "16", state: "planned", tag: "研发经济学", title: "Scaling Laws 缩放定律：Chinchilla 最优与“推理优先”过训练经济学", hook: "为何 Qwen2.5/Llama 3 故意喂到上万倍于 20N 的数据？加入日调用 QPS 算清推理摊销拐点。", ex: "幂律拟合 + 推理 QPS 成本拐点模拟器" },
+        { no: "17", state: "planned", tag: "数据工程", title: "预训练数据工程：规则清洗、MinHash 去重、质量打分与领域配比", hook: "网页 90% 是噪音，走通 FineWeb 级清洗漏斗：规则过滤、MinHash LSH 去重与模型 PPL 质检。", ex: "手写 MinHash 去重 + Qwen PPL 自动筛水文" },
+        { no: "18", state: "planned", tag: "训练深水区", title: "现代预训练动力学：Init、WSD、μP、Muon、z-loss 与 Sequence Packing", hook: "Loss Spike 怎么排雷？在 Qwen2.5-0.5B 上真跑无 Warmup 梯度爆炸 + 梯度裁剪救回 + FP16 溢出复现。", ex: "0.5B 完整训练闭环与稳定器排雷实战" },
+        { no: "19", state: "planned", tag: "现代胜负手", title: "合成数据、Mid-Training 与长上下文退火（YaRN / DCA）：32K 怎么拉到 1M？", hook: "预训练最后 10% 退火为何能力跃升？拆解 Qwen 原生 32K 到 1M 的渐进式扩展与 YaRN 缩放。", ex: "2K→16K 延迟爬坡与 YaRN 外推 PPL 实测" },
+        { no: "20", state: "planned", tag: "分布式实战", title: "分布式训练（上）：集合通信、DDP、ZeRO 与 FSDP", hook: "用 All-Reduce / Reduce-Scatter / All-Gather 秒懂 ZeRO-1/2/3 与 FSDP 通信换显存。", ex: "gloo 本地 2 进程手写梯度 All-Reduce 迷你 DDP" },
+        { no: "21", state: "planned", tag: "分布式实战", title: "分布式训练（下）：TP/SP、PP（1F1B）、CP、EP 与 6D 并行规划器", hook: "为何 TP 锁在机内 NVLink、PP/DP 可跨机房？手写 2 进程 Column/RowParallel 张量并行与 6D 规划器。", ex: "gloo 迷你 Megatron TP 数值对齐 + 6D 规划器" }
+      ]
+    },
+    {
+      id: "m4", no: "M04", title: "解码控制、上下文学习与科学评测地基",
+      desc: "动手做微调/对齐“手术”之前，先掌握采样约束、ICL 机理与科学“量体温”的评测脚手架。",
+      lessons: [
+        { no: "22", state: "planned", tag: "生产必备", title: "解码采样与语法约束输出：Temperature / Min-P 与 JSON Schema FSM 约束", hook: "为何 Min-P 比 Top-P 更稳？揭秘生产级工具调用命脉——FSM Logit Masking 强制 100% 合法 JSON。", ex: "采样熵对比 + 极简 FSM 语法约束解码实战" },
+        { no: "23", state: "planned", tag: "Prompt 底层", title: "In-Context Learning（ICL）、思维链（CoT）与 Lost in the Middle", hook: "权重一字不改，凭什么给 3 个例子就学会新任务？滑动关键信息位置实测长文 U 型遗忘曲线。", ex: "0-shot vs 5-shot 跃升 + 4K 位置召回曲线" },
+        { no: "24", state: "planned", tag: "先量体温", title: "科学评测体系：Benchmark、Pass@k、LLM-as-a-Judge 偏置与数据污染", hook: "榜单 95 分上手拉胯的真相：GSM-Symbolic 改数抗污染测试与选项位置偏置（Position Bias）。", ex: "搭建后续全课程复用的自动化评测脚手架" }
+      ]
+    },
+    {
+      id: "m5", no: "M05", title: "后训练、对齐、深度思考与蒸馏",
+      desc: "把“续写狂魔”一步步锻造成听话、对齐人类偏好、会打草稿反思并能蒸馏迁移到小模型的强大助手。",
+      lessons: [
+        { no: "25", state: "planned", tag: "后训练起点", title: "SFT、对话模板、特殊角色 Token 与“只对回答算 Loss”", hook: "同机对比 Qwen2.5-1.5B 底座与 Instruct 对话版，拆透 ChatML 模板与 -100 Loss Masking。", ex: "Base vs Instruct 反差实跑 + ChatML 解剖" },
+        { no: "26", state: "planned", tag: "MLX 实战", title: "PEFT 微调实战：LoRA、QLoRA（MLX 4-bit 实操）与灾难性遗忘", hook: "低秩便利贴批注原理；手写 PyTorch LoRA + 用 Apple mlx-lm 3 分钟真跑 4-bit QLoRA 并测遗忘率。", ex: "PyTorch LoRA + MLX 4-bit 微调与合并验收" },
+        { no: "27", state: "planned", tag: "对齐基础", title: "经典 RLHF：人类偏好、奖励模型（Bradley-Terry）、PPO 与 KL 牵引绳", hook: "无唯一标准答案时如何教审美？演示无 KL 约束下模型如何钻空子（Reward Hacking）。", ex: "Bradley-Terry 排序头 + Reward Hacking 复现" },
+        { no: "28", state: "planned", tag: "对齐实战", title: "离线偏好优化：DPO 推导、SimPO / KTO 与对齐税（Alignment Tax）", hook: "DPO 如何一行推导甩掉奖励模型？实战 LoRA + disable_adapter 省 50% 显存真训 50 步 DPO。", ex: "0.5B-Instruct 真跑 50 步 DPO Margin 曲线" },
+        { no: "29", state: "planned", tag: "2025/2026 核心", title: "推理模型与深度思考：Test-Time Scaling、PRM/ORM 与 GRPO / Dr.GRPO 真跑闭环", hook: "可验证奖励（RLVR）如何逼出反思与验算？用 0.5B + LoRA 在自动验算题上真跑 25 步 G=4 GRPO！", ex: "24 点/算术题真跑 GRPO 采样-判分-更新闭环" },
+        { no: "30", state: "planned", tag: "提质缩模", title: "模型蒸馏与模型融合：思维链蒸馏怎么炼成的？SLERP / TIES 融合", hook: "同尺寸小模型，为什么大老师蒸馏版思维链吊打原版？本机对比原版与 R1 蒸馏版并实测 SLERP 融合。", ex: "Qwen2.5-1.5B vs DeepSeek-R1-Distill-1.5B 对比 + SLERP" }
+      ]
+    },
+    {
+      id: "m6", no: "M06", title: "高性能推理与本地部署系统",
+      desc: "彻底拆透 KV Cache 带宽墙、4-bit 真量化、高并发调度引擎与无损投机采样，让大模型在本地飞起来。",
+      lessons: [
+        { no: "31", state: "planned", tag: "推理核心", title: "KV Cache 生命周期与 Prefill/Decode Roofline：TTFT 与 TPOT 为何背道而驰？", hook: "Prefill 拼算力、Decode 拼带宽；严格同步计时扫 batch_size 与 seq_len 测出真实带宽墙。", ex: "TTFT/TPOT 拆分压测 + 200 GB/s 天花板验证" },
+        { no: "32", state: "planned", tag: "MLX/GGUF", title: "模型量化全景：异常值通道（Outlier）、W4A16（AWQ/GPTQ/GGUF）与 KV 量化", hook: "直接四舍五入为何变傻？揪出异常值通道，并用 mlx-lm / llama.cpp 实测 Qwen 4-bit 真实提速与 PPL。", ex: "Outlier 通道定位 + 4-bit 真量化加速对比" },
+        { no: "33", state: "planned", tag: "服务部署", title: "高并发推理引擎：PagedAttention、Continuous Batching、Prefix Caching 与 PD 分离", hook: "100 路长短请求并发怎么不憋死？本地启动 OpenAI 兼容服务并用 asyncio 10 路并发压测。", ex: "mlx_lm.server / llama-server 10 并发压测" },
+        { no: "34", state: "planned", tag: "真跑加速", title: "无损加速前沿：投机采样、Eagle/Medusa 与 DeepSeek MTP", hook: "小模型飞快打草稿、大模型并行一次审完，数学保证分布 100% 无损！真跑 0.5B + 3B 端到端提速。", ex: "Qwen2.5-0.5B Draft + 3B Target 真实投机加速" }
+      ]
+    },
+    {
+      id: "m7", no: "M07", title: "RAG、Agent、可解释性与安全红队",
+      desc: "把无记忆白板接入知识库与工具生态，看清内部电路与幻觉边界，并亲手对自己搭的 Agent 发动红队攻防。",
+      lessons: [
+        { no: "35", state: "planned", tag: "落地主力", title: "现代 RAG 工程栈：Chunking、BM25 + Dense 混合检索（RRF）与 Reranker", hook: "告别答非所问的玩具向量库：搭出 BM25+向量双路融合与 Cross-Encoder 精排，对比 Recall@5 与忠实度。", ex: "本地技术文档库混合检索 + Rerank 实测" },
+        { no: "36", state: "planned", tag: "工具生态", title: "Tool Calling、MCP 协议与结构化执行", hook: "拆解 Function Calling 与 MCP 统一接口，对比无校验 vs Pydantic 报错回传自修复成功率。", ex: "Qwen 原生 tools 模板 + 校验重试闭环实测" },
+        { no: "37", state: "planned", tag: "2025/2026 核心", title: "上下文工程、长期记忆与 AI Agent 闭环（Harness Engineering）", hook: "100 行无框架手写带记忆裁剪、工具调用、错误恢复与预算止损的 Plan-Act-Observe-Reflect 智能体。", ex: "基于本地 Qwen API 的多步自主任务闭环" },
+        { no: "38", state: "planned", tag: "模型脑科学", title: "机理可解释性与幻觉校准：Activation Patching、线性探针、SAE 与 Steering", hook: "不改 Prompt，往中间层注入方向向量直接改变模型风格（Steering），并测虚构事实的置信度校准。", ex: "Activation Steering 注入 + 虚构事件校准测试" },
+        { no: "39", state: "planned", tag: "安全攻防", title: "LLM 与 Agent 安全红队：Indirect Prompt Injection、工具投毒与 Guardrails", hook: "向自己搭的 RAG 文档植入隐藏恶意指令看 Agent 如何中招，再用指令隔离与护栏防御复测。", ex: "针对 L37 Agent 的间接提示注入攻防实战" }
+      ]
+    },
+    {
+      id: "m8", no: "M08", title: "多模态桥梁与端到端 Capstone 终期实战",
+      desc: "打通纯文本 LLM 向视觉多模态的最后一公里，并用一个完整端到端项目把前面 40 课真正焊成一体。",
+      lessons: [
+        { no: "40", state: "planned", tag: "衔接多模态课", title: "多模态扩展桥：视觉 Token、Projector 与动态分辨率 / M-RoPE", hook: "追踪图片如何切成动态视觉 Token 拼入文本流，无缝衔接本站多模态学习课程。", ex: "Qwen2.5-VL-3B 视觉 Token 与 M-RoPE 解剖" },
+        { no: "41", state: "planned", tag: "终期交付", title: "Capstone 端到端交付：微调/蒸馏 → 4-bit 本地部署 → 混合 RAG+Agent → 评测与红队验收", hook: "交付一套面向个人知识库的专属本地智能系统，输出延迟吞吐、评测胜率与红队拦截率总览报告。", ex: "完整端到端项目仓库与自动化验收报告" }
+      ]
+    }
+  ];
+
+  let active = "all";
+  let q = "";
+  const root = document.getElementById("lm-root");
+
+  function render() {
+    root.innerHTML = "";
+    DATA.forEach(m => {
+      if (active !== "all" && active !== m.id) return;
+      const list = m.lessons.filter(l => {
+        if (!q) return true;
+        return (l.no + " " + l.title + " " + l.hook + " " + l.ex + " " + l.tag + " " + m.title).toLowerCase().includes(q);
+      });
+      if (!list.length) return;
+
+      const sec = document.createElement("section");
+      sec.className = "lm-phase " + m.id;
+      sec.innerHTML = `
+        <div class="lm-phase-head">
+          <span class="lm-phase-no">${m.no}</span>
+          <div><h3>${m.title}</h3><p>${m.desc}</p></div>
+        </div>
+        <div class="lm-grid"></div>
+      `;
+      const grid = sec.querySelector(".lm-grid");
+      list.forEach(l => {
+        const card = document.createElement("div");
+        card.className = "lm-card " + (l.state === "current" ? "is-current" : l.state === "published" ? "is-published" : "is-planned");
+        const statusText = l.state === "current" ? "正在精学 · 已完成本机实跑（整理博客与视频中）" : l.state === "published" ? "已发布 · 交互笔记与视频" : "规划就绪 · 待开启";
+        const nbHtml = l.nb ? `
+          <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:9px;">
+            <a href="https://colab.research.google.com/github/binlidaily/binlidaily.github.io/blob/master/${l.nb}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#fff7ed;border:1px solid #fdba74;color:#c2410c;font-size:11.5px;font-weight:700;text-decoration:none;">☁️ Open in Colab</a>
+            <a href="https://github.com/binlidaily/binlidaily.github.io/blob/master/${l.nb}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:11.5px;font-weight:700;text-decoration:none;">📓 Notebook 源码</a>
+          </div>` : "";
+        card.innerHTML = `
+          <div>
+            <div class="lm-card-top">
+              <span class="lm-no">LESSON ${l.no}</span>
+              <span class="lm-tag ${l.state === "current" ? "is-live" : ""}">${l.tag}</span>
+            </div>
+            <h4>${l.title}</h4>
+            <p>${l.hook}</p>
+          </div>
+          <div>
+            <div class="lm-meta"><strong>实操与样例：</strong>${l.ex}</div>
+            ${nbHtml}
+            <span class="lm-status" style="margin-top:8px;">${statusText}</span>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+      root.appendChild(sec);
+    });
+  }
+
+  document.getElementById("lm-pills").addEventListener("click", e => {
+    const btn = e.target.closest(".lm-pill");
+    if (!btn) return;
+    document.querySelectorAll(".lm-pill").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    active = btn.dataset.phase;
+    render();
+  });
+  document.getElementById("lm-search").addEventListener("input", e => {
+    q = e.target.value.trim().toLowerCase();
+    render();
+  });
+  render();
+})();
+</script>
