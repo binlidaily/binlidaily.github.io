@@ -1,0 +1,564 @@
+---
+layout: post
+title: "生产级 Tokenizer 深坑：数字切分、大词表代价与 Token Healing"
+subtitle: "现代 LLM 全景拆解 第 02 课 · Qwen2.5 vs cl100k vs o200k 横向实测、Token Healing 修复与 1080p 视频"
+excerpt: "跳过基础 BPE，直接拆解生产级大模型分词器的 4 大工程深坑：单数字切分与算术对齐、中文切分通胀、大词表显存账本，以及让线上 Prompt 翻车的 Token Healing，附交互显微镜、Colab Notebook 与 1080p 词画同步视频。"
+tags: [LLM, 大模型, Tokenizer, BPE, TokenHealing, 现代LLM全景]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-mastery-02-tokenizer/
+---
+<style>
+.content-shell--post:has(#llm-m02) { width: min(1600px, calc(100% - 24px)); }
+#llm-m02 {
+  border-radius: 16px;
+  overflow: visible;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-soft: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --text-light: #64748b;
+  --accent: #4338ca;
+  --accent-bg: #eef2ff;
+  --accent-border: #c7d2fe;
+  --blue: #2563eb;
+  --blue-bg: #eff6ff;
+  --rose: #e11d48;
+  --rose-bg: #fff1f2;
+  --green: #059669;
+  --green-bg: #ecfdf5;
+  --amber: #b45309;
+  --amber-bg: #fffbeb;
+  --amber-border: #fde68a;
+  --purple: #7c3aed;
+  --purple-bg: #f5f3ff;
+  --teal: #0f766e;
+  --teal-bg: #f0fdfa;
+  --radius: 14px;
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.75;
+  font-size: 15.5px;
+
+  & * { box-sizing: border-box; margin: 0; padding: 0; }
+  & p { text-indent: 0 !important; color: var(--text-muted); margin-bottom: 12px; }
+  & code, & pre, & .mono { font-family: "SF Mono", Menlo, Monaco, Consolas, monospace; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, min(960px, 100% - 500px)) 1fr;
+    max-width: 1600px;
+    margin: 0 auto;
+    gap: 24px;
+    padding: 24px 24px 72px;
+  }
+
+  .sidebar {
+    grid-column: 1;
+    justify-self: start;
+    width: 228px;
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 14px;
+    box-shadow: var(--shadow);
+  }
+  .series-back {
+    display: block; text-align: center; font-size: 12.5px; font-weight: 700;
+    padding: 7px 10px; border-radius: 8px; text-decoration: none;
+    background: #0f172a; color: #fff; margin-bottom: 12px;
+  }
+  .series-back:hover { background: var(--accent); }
+  .series-nav {
+    display: flex; gap: 6px; margin-bottom: 14px; padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .series-nav a, .series-nav span {
+    flex: 1; text-align: center; font-size: 12px; font-weight: 600;
+    padding: 5px 6px; border-radius: 7px; text-decoration: none;
+    background: var(--surface-soft); color: var(--text-muted);
+  }
+  .series-nav a:hover { background: var(--accent-bg); color: var(--accent); }
+  .series-nav .current { background: var(--accent); color: #fff; }
+  .sidebar-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-light); margin-bottom: 10px; padding: 0 8px; }
+  .toc { list-style: none; display: flex; flex-direction: column; gap: 3px; }
+  .toc a {
+    display: flex; align-items: center; gap: 8px; text-decoration: none;
+    color: var(--text-muted); font-size: 13px; padding: 6px 8px; border-radius: 8px;
+  }
+  .toc a:hover { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+  .toc-num {
+    font-size: 11px; font-weight: 700; width: 20px; height: 20px; border-radius: 6px;
+    background: var(--surface-soft); color: var(--text-light);
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+
+  .main { grid-column: 2; display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+
+  .hero {
+    background: linear-gradient(135deg, #0b1220 0%, #1e1b4b 55%, #4338ca 100%);
+    color: #fff; border-radius: 18px; padding: 32px 34px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24);
+    color: #e0e7ff; font-size: 12.5px; font-weight: 600; padding: 4px 12px; border-radius: 999px; margin-bottom: 12px;
+  }
+  .hero h1 { font-size: 27px; line-height: 1.32; margin-bottom: 10px; color: #fff; border: 0; padding: 0; }
+  .hero p { color: #cbd5e1; max-width: 820px; font-size: 15px; margin-bottom: 0; }
+  .hero-links { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .hero-links a {
+    color: #fff; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.26);
+    padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none;
+  }
+  .hero-links a.colab { background: #ea580c; border-color: #fb923c; }
+  .hero-links a:hover { background: rgba(255,255,255,0.26); }
+  .hero-links a.colab:hover { background: #c2410c; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 26px 28px; box-shadow: var(--shadow); scroll-margin-top: 24px;
+  }
+  .section-tag {
+    display: inline-block; font-size: 12px; font-weight: 700;
+    color: var(--accent); background: var(--accent-bg); padding: 3px 10px; border-radius: 999px; margin-bottom: 8px;
+  }
+  .card h2 { font-size: 20.5px; margin: 0 0 12px; padding: 0; border: 0; color: var(--text); }
+  .card h3 { font-size: 16px; margin: 18px 0 8px; color: var(--text); }
+  .card ul.clean { padding-left: 20px; margin-bottom: 12px; color: var(--text-muted); }
+  .card ul.clean li { margin-bottom: 6px; font-size: 14.8px; }
+  code.inline { background: var(--surface-soft); padding: 1px 6px; border-radius: 5px; font-size: 13px; color: var(--text); }
+
+  .flow-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 16px; }
+  .flow-card {
+    padding: 13px 12px; border-radius: 12px; background: #f8fafc; border: 1px solid var(--border);
+    text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 6px;
+    transition: transform 0.15s, border-color 0.15s;
+  }
+  .flow-card:hover { transform: translateY(-2px); border-color: #a5b4fc; }
+  .flow-num { font-family: "SF Mono", Menlo, monospace; font-size: 11px; font-weight: 800; color: var(--accent); }
+  .flow-q { font-size: 11.8px; font-weight: 700; color: var(--amber); background: var(--amber-bg); border: 1px solid var(--amber-border); border-radius: 6px; padding: 3px 6px; line-height: 1.38; }
+  .flow-card h4 { font-size: 13.8px; font-weight: 800; color: var(--text); margin: 0; }
+  .flow-card p { font-size: 12px; color: var(--text-muted); margin: 0; line-height: 1.48; }
+
+  .baton {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    padding: 10px 14px; margin-bottom: 14px; border-radius: 10px;
+    background: #f8fafc; border: 1px solid var(--border); border-left: 3.5px solid #0f172a;
+    font-size: 13px; color: var(--text-muted);
+  }
+  .baton .stuck { color: var(--rose); font-weight: 700; }
+  .baton .solve { color: var(--green); font-weight: 700; }
+
+  .callout { padding: 14px 16px; border-radius: 10px; margin: 14px 0; font-size: 14px; line-height: 1.68; border-left: 4px solid; }
+  .callout.blue { background: var(--blue-bg); border-color: var(--blue); color: #1e3a8a; }
+  .callout.amber { background: var(--amber-bg); border-color: #d97706; color: #78350f; }
+  .callout.rose { background: var(--rose-bg); border-color: var(--rose); color: #881337; }
+
+  table.data-tbl { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13.5px; }
+  table.data-tbl th, table.data-tbl td { border: 1px solid var(--border); padding: 9px 11px; text-align: left; }
+  table.data-tbl th { background: var(--surface-soft); font-weight: 750; color: var(--text); }
+  table.data-tbl td code { font-family: "SF Mono", Menlo, monospace; font-size: 12.2px; }
+
+  /* Interactive widgets */
+  .interactive-box {
+    border: 1.5px solid var(--accent-border); background: #fafcff;
+    border-radius: 14px; padding: 18px 20px; margin: 14px 0;
+  }
+  .tab-pills { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+  .tab-pill {
+    padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: #fff; color: var(--text-muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .tab-pill.active { background: #0f172a; border-color: #0f172a; color: #fff; }
+  .tok-lane { background: #fff; border: 1px solid var(--border); border-radius: 11px; padding: 13px 15px; margin-bottom: 10px; }
+  .tok-lane-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
+  .tok-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { padding: 3px 8px; border-radius: 7px; font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; font-weight: 600; border: 1px solid transparent; white-space: pre; }
+  .chip.c0 { background: #dbeafe; color: #1e40af; border-color: #bfdbfe; }
+  .chip.c1 { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+  .chip.c2 { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+  .chip.c3 { background: #f3e8ff; color: #6b21a8; border-color: #e9d5ff; }
+  .chip.bad { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+
+  .calc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .calc-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+  .calc-card strong { display: block; font-size: 19px; font-family: "SF Mono", Menlo, monospace; color: var(--blue); }
+  .calc-card span { font-size: 11.8px; color: var(--text-muted); }
+  .ctrl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13.5px; }
+
+  .quiz-item { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; background: #fff; }
+  .quiz-q { font-weight: 750; font-size: 14.5px; margin-bottom: 10px; color: var(--text); }
+  .quiz-opts { display: grid; gap: 7px; }
+  .opt-btn { text-align: left; padding: 9px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text); font-size: 13.5px; cursor: pointer; }
+  .opt-btn:hover:not(:disabled) { border-color: var(--blue); background: var(--blue-bg); }
+  .opt-btn.correct { background: var(--green-bg); border-color: #34d399; color: #065f46; font-weight: 700; }
+  .opt-btn.wrong { background: var(--rose-bg); border-color: #fda4af; color: #9f1239; }
+  .quiz-exp { display: none; margin-top: 9px; padding: 10px 13px; border-radius: 9px; background: #f8fafc; border-left: 3px solid var(--blue); font-size: 13px; color: var(--text-muted); }
+  .quiz-exp.show { display: block; }
+  details.feynman { border: 1px solid var(--border); border-radius: 11px; padding: 13px 16px; margin-top: 10px; background: #fafcff; }
+  details.feynman summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--text); }
+  details.feynman .ans { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--border); font-size: 13.5px; color: var(--text-muted); }
+
+  @media (max-width: 1180px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 12px 56px; }
+    .sidebar { position: static; width: 100%; justify-self: stretch; grid-column: 1; }
+    .main { grid-column: 1; }
+    .flow-4, .calc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero, .card { padding: 20px 18px; }
+  }
+  @media (max-width: 600px) {
+    .flow-4, .calc-grid { grid-template-columns: 1fr; }
+  }
+}
+</style>
+
+<div id="llm-m02">
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="series-back" href="/llm-mastery-course/">← 现代 LLM 全景课程 (41 课)</a>
+      <div class="series-nav">
+        <a href="/llm-mastery-01-pipeline/">← 01</a>
+        <span class="current">02 本课</span>
+        <span>03 预告</span>
+      </div>
+      <div class="sidebar-title">本课目录</div>
+      <ul class="toc">
+        <li><a href="#summary-video"><span class="toc-num">🎬</span>1080p 词画同步视频</a></li>
+        <li><a href="#overview"><span class="toc-num">1</span>四大工程暗坑全景</a></li>
+        <li><a href="#digits"><span class="toc-num">2</span>正则预切分与数字对齐</a></li>
+        <li><a href="#fertility"><span class="toc-num">3</span>切分通胀与字节碎片</a></li>
+        <li><a href="#sim-micro"><span class="toc-num">4</span>互动①：三款分词器显微镜</a></li>
+        <li><a href="#vocab-cost"><span class="toc-num">5</span>大词表代价与互动计算器</a></li>
+        <li><a href="#healing"><span class="toc-num">6</span>Token Healing 翻车与自愈</a></li>
+        <li><a href="#practice"><span class="toc-num">7</span>Colab 实操与 6 题自测</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <!-- Hero -->
+      <header class="hero">
+        <div class="hero-badge">现代 LLM 全景拆解 · M01 第 02 课（Karpathy Fast-Track · 含 Colab 与 1080p 视频）</div>
+        <h1>生产级 Tokenizer 深坑：数字切分、大词表代价与 Token Healing</h1>
+        <p>
+          承接第 01 课的悬念：为什么模型把「了一」合进 1 个 Token，却把 <code>100</code> 拆成 <code>'1' '0' '0'</code>？跳过基础 BPE，直接拿 <code>Qwen2.5 (152K)</code>、<code>cl100k (100K)</code>、<code>o200k (200K)</code> 横向实测，把算术错位、中文切分通胀、大词表显存账本与 <strong>Token Healing</strong> 一次拆透。
+        </p>
+        <div class="hero-links">
+          <a class="colab" href="https://colab.research.google.com/github/binlidaily/binlidaily.github.io/blob/master/notebooks/llm-mastery/lesson02_tokenizer_traps.ipynb" target="_blank" rel="noopener">☁️ Open in Google Colab 实跑</a>
+          <a href="https://github.com/binlidaily/binlidaily.github.io/blob/master/notebooks/llm-mastery/lesson02_tokenizer_traps.ipynb" target="_blank" rel="noopener">🐙 查看 GitHub Notebook</a>
+          <a href="/llm-mastery-01-pipeline/">← 回顾第 01 课</a>
+        </div>
+      </header>
+
+      <!-- Video Card -->
+      <section id="summary-video" class="card" style="padding:24px 28px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+          <div>
+            <span class="section-tag" style="margin-bottom:6px;">配套词画同步精修视频</span>
+            <h2 style="margin:0;">🎬 4 分钟拆透生产级分词器的 4 大暗坑</h2>
+          </div>
+          <span id="m02-vid-badge" style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;">4 分 09 秒 · 1080p · 词画同步动效 · 中文短字幕</span>
+        </div>
+        <p style="margin-bottom:14px;">用真实模型实测数据串讲：3 位切数字为何让竖式错位、cl100k 中文通胀 2–3 倍真相、500K 词表吃掉小模型 56% 显存，以及 Token Healing 把 <code>https:</code> 和 <code>"succ</code> 从翻车救回 99.9%。</p>
+        <video controls preload="metadata" poster="/img/AI/llm-mastery/lesson02-tokenizer/lesson02-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#070d1a;box-shadow:0 8px 24px rgba(15,23,42,.12);">
+          <source src="/img/AI/llm-mastery/lesson02-tokenizer/lesson02-tokenizer.mp4" type="video/mp4">
+          你的浏览器暂不支持 HTML5 视频。
+        </video>
+      </section>
+
+      <!-- Section 1 -->
+      <section id="overview" class="card">
+        <span class="section-tag">Part 1 · 全景问题链</span>
+        <h2>1. 为什么说 Tokenizer 是大模型最容易被低估的“隐形天花板”？</h2>
+        <p>现代主流分词器（Byte-Level BPE）先把文本转成 UTF-8 字节流（带 <strong>Byte-Fallback</strong>，保证永不报 <code class="inline">&lt;UNK&gt;</code>），再按正则规则做粗切（<strong>Pre-tokenization</strong>），最后在各小段内按统计频率合并高频字节对。作为独立于神经网络之外的固定前端，它在真实生产里藏着 <strong>4 个核心深坑</strong>：</p>
+        <div class="flow-4">
+          <a class="flow-card" href="#digits">
+            <span class="flow-num">暗坑 ①</span>
+            <div class="flow-q">为何把“了一”合一块，却把“100”拆三位？</div>
+            <h4>正则预切分与算术对齐</h4>
+            <p>预切分正则决定数字和缩进怎么切，直接影响多位数加减法与代码效率。</p>
+          </a>
+          <a class="flow-card" href="#fertility">
+            <span class="flow-num">暗坑 ②</span>
+            <div class="flow-q">同一段中文，为何不同模型贵 2–3 倍？</div>
+            <h4>切分率（Fertility）与字节碎片</h4>
+            <p>词表偏向英文时，常见汉字被劈成 UTF-8 碎片，拖慢推理并吃爆上下文。</p>
+          </a>
+          <a class="flow-card" href="#vocab-cost">
+            <span class="flow-num">暗坑 ③</span>
+            <div class="flow-q">大词表省 Token，为何不做到 100 万？</div>
+            <h4>大词表的显存与长尾代价</h4>
+            <p>Embedding/LM Head 膨胀、Softmax 变慢，还会滋生练不熟的鬼魂 Token。</p>
+          </a>
+          <a class="flow-card" href="#healing">
+            <span class="flow-num">暗坑 ④</span>
+            <div class="flow-q">Prompt 停在 <code>https:</code> 为何续写翻车？</div>
+            <h4>边界错位与 Token Healing</h4>
+            <p>截断完整 Token 导致概率雪崩；退回 1 个 Token 加前缀约束即可自愈。</p>
+          </a>
+        </div>
+      </section>
+
+      <!-- Section 2 -->
+      <section id="digits" class="card">
+        <span class="section-tag">Part 2 · 暗坑 ①</span>
+        <h2>2. 正则预切分：为什么“100”被拆成 3 位，而 Python 空格却被合并？</h2>
+        <div class="baton">
+          <span><strong>测试算式：</strong><code class="inline">8374921 + 5920184 = 14295105</code></span> →
+          <span class="stuck">cl100k / o200k 切出 ['837','492','1'] 与 ['142','951','05']</span> →
+          <span class="solve">Qwen2.5 强拆单数字 ['8','3','7','4','9','2','1']</span>
+        </div>
+        <p>GPT-4（<code class="inline">cl100k_base</code>）与 GPT-4o（<code class="inline">o200k_base</code>）预切分正则允许最多 3 位数字合并（<code class="inline">\p{N}{1,3}</code>），从左往右每 3 位硬切一刀：7 位数加 7 位数得到 8 位数时，两个加数末尾是个位 <code class="inline">1</code> 和 <code class="inline">4</code>，结果末尾却被切成两位数 <code class="inline">05</code>——<strong>连小学竖式的个十百位都对不齐</strong>。</p>
+        <p>因此 <strong>Qwen2.5、DeepSeek、Llama 3 等新一代模型</strong>刻意把数字正则改为单数字切分（<code class="inline">\p{N}</code>）：虽然数字多花 1 倍 Token（26 vs 13），却换来了天然逐位对齐的算术基础。反过来，Python 代码里极高频的 4/8 连续空格被专门合进了词表（<code class="inline">['       ', ' return']</code> 只占 2 块），避免早期 GPT-2 光缩进就浪费大量上下文。</p>
+      </section>
+
+      <!-- Section 3 -->
+      <section id="fertility" class="card">
+        <span class="section-tag">Part 3 · 暗坑 ②</span>
+        <h2>3. 切分率（Fertility）与 UTF-8 字节碎片：中文为何有时贵 2–3 倍？</h2>
+        <p><strong>Fertility</strong> 衡量平均每个词/字切出多少个 Token（越低越省钱、KV Cache 越小、吐字越快）。对照本机实跑的 6 组真实数据：</p>
+        <table class="data-tbl">
+          <thead>
+            <tr><th>测试场景</th><th>字符数</th><th>Qwen2.5 (152K)</th><th>cl100k (100K)</th><th>o200k (200K)</th><th>核心发现</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>中文日常（处方句）</td><td>26</td><td><strong>17 tok</strong> (0.65/字)</td><td><span style="color:var(--rose);font-weight:700;">35 tok</span></td><td>22 tok</td><td>cl100k 把常见汉字劈成 UTF-8 字节碎片，贵 <strong>2.06×</strong></td></tr>
+            <tr><td>生僻字 + Emoji</td><td>10</td><td><strong>6 tok</strong></td><td><span style="color:var(--rose);font-weight:700;">20 tok</span></td><td>13 tok</td><td><code>饕餮盛宴🍜🚀不可思议</code>，cl100k 通胀 <strong>3.33×</strong></td></tr>
+            <tr><td>多位数算术</td><td>28</td><td>26 tok（单数字）</td><td>13 tok（3位）</td><td>13 tok（3位）</td><td>Qwen 主动牺牲数字压缩率，换取个十百位对齐</td></tr>
+            <tr><td>英文拼写（blueberry）</td><td>48</td><td>13 tok</td><td>13 tok</td><td>12 tok（整块）</td><td>o200k 把 <code> blueberry</code> 焊成 1 块，模型看不到内部字母</td></tr>
+            <tr><td>JSON 接口</td><td>50</td><td>21 tok</td><td>19 tok</td><td>19 tok</td><td>差异仅来自 <code>2048</code> 被 Qwen 拆为 4 个单数字</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Section 4: Interactive 1 -->
+      <section id="sim-micro" class="card" style="border:2px solid var(--accent-border);">
+        <span class="section-tag">互动实验 ① · 真实切分显微镜</span>
+        <h2>4. 亲手切换 6 组样本，横向对比三款主流分词器</h2>
+        <div class="interactive-box">
+          <div class="tab-pills" id="m02-stabs"></div>
+          <div id="m02-sraw" style="padding:10px 14px;border-radius:10px;background:#0f172a;color:#e2e8f0;font-family:'SF Mono',Menlo,monospace;font-size:13px;margin-bottom:12px;white-space:pre-wrap;"></div>
+          <div id="m02-slanes"></div>
+          <div id="m02-snote" style="padding:10px 14px;border-radius:9px;background:var(--purple-bg);color:#4c1d95;font-size:13.2px;"></div>
+        </div>
+      </section>
+
+      <!-- Section 5: Vocab Cost + Interactive 2 -->
+      <section id="vocab-cost" class="card">
+        <span class="section-tag">Part 4 · 暗坑 ③ &amp; 互动实验 ②</span>
+        <h2>5. 为什么不把词表做到 100 万？（3 笔代价 + 实时计算器）</h2>
+        <ul class="clean">
+          <li><strong>1. 参数与显存膨胀</strong>：词表层占 <code class="inline">V × d_model × (1 if tied else 2)</code>。0.5B 小模型配 152K 词表已占 <strong>27.6%</strong>；若上 500K，光查表就吃掉 <strong>56%</strong>！</li>
+          <li><strong>2. 输出头 Softmax 线性变慢</strong>：每生成 1 个词都要算 <code class="inline">d_model × V</code> 矩阵乘与 Softmax。</li>
+          <li><strong>3. 长尾鬼魂 Token（Glitch Tokens）</strong>：词表过大导致低频词训练极不充分（如 <code class="inline">SolidGoldMagikarp</code>），触发即输出乱码。</li>
+        </ul>
+        <div class="interactive-box" style="border-color:#99f6e4;background:#fcfdfd;">
+          <div class="ctrl-row">
+            <strong>模型底座：</strong>
+            <div class="tab-pills" id="m02-mtabs" style="margin:0;">
+              <button class="tab-pill" data-m="0.5B" type="button">0.5B (d=896)</button>
+              <button class="tab-pill active" data-m="1.5B" type="button">1.5B (d=1536)</button>
+              <button class="tab-pill" data-m="7B" type="button">7B (d=3584)</button>
+              <button class="tab-pill" data-m="70B" type="button">70B (d=8192)</button>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;color:var(--teal);">
+              <input type="checkbox" id="m02-tied" checked style="width:15px;height:15px;accent-color:var(--teal);" /> Weight Tying
+            </label>
+          </div>
+          <div class="ctrl-row">
+            <strong>词表大小 V：</strong>
+            <input id="m02-vslider" type="range" min="32000" max="512000" step="8000" value="152000" style="flex:1 1 240px;accent-color:var(--blue);" />
+            <span id="m02-vlbl" class="mono" style="font-weight:800;padding:4px 12px;border-radius:999px;background:var(--blue-bg);color:var(--blue);">152,000</span>
+          </div>
+          <div class="calc-grid" id="m02-calc"></div>
+        </div>
+      </section>
+
+      <!-- Section 6: Token Healing -->
+      <section id="healing" class="card">
+        <span class="section-tag">Part 5 · 暗坑 ④</span>
+        <h2>6. Token Healing：Prompt 停在半个词边界为何翻车？退一步怎么自愈？</h2>
+        <div class="baton">
+          <span><strong>业务前缀：</strong><code class="inline">访问官方网站：https:</code> 或 <code class="inline">{"status": "succ</code></span> →
+          <span class="stuck">硬拆完整 Token <code>://</code> 与 <code>success</code></span> →
+          <span class="solve">退回末尾 1 个 Token + 前缀约束采样</span>
+        </div>
+        <table class="data-tbl">
+          <thead>
+            <tr><th>输入 Prompt</th><th>被劈开的词表原块</th><th>❌ 直接硬续写 Top-1</th><th>✅ Token Healing 修复后</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>访问官方网站：https:</code></td><td><code>://</code> 被拆成 <code>:</code></td><td><span style="color:var(--rose);font-weight:700;"><code>' //'</code> (53.14%)</span> → 非法 <code>https: //</code></td><td><span style="color:var(--green);font-weight:700;"><code>'://'</code> (99.96%)</span></td></tr>
+            <tr><td><code>{"status": "succ</code></td><td><code>success</code> 被拆成 <code>succ</code></td><td><span style="color:var(--rose);font-weight:700;"><code>'es'</code> (98.37%)</span> → 拼错 <code>"succes"</code></td><td><span style="color:var(--green);font-weight:700;"><code>'success'</code> (99.80%)</span></td></tr>
+            <tr><td><code>医生听完他的症状，立刻开了一张处</code></td><td><code>处方</code> 被拆成 <code>处</code></td><td><code>'方'</code> 仅 51.34%（11% 接 <code>'治'</code>）</td><td><span style="color:var(--green);font-weight:700;"><code>'处方'</code> (99.99%)</span></td></tr>
+          </tbody>
+        </table>
+        <div class="callout green">
+          <strong>工程追问：推理引擎怎么自动判断“什么时候该触发 Token Healing”？</strong><br/>
+          不需要人工猜测，Guidance / Outlines 等引擎在启动时会把词表建成一棵 <strong>Byte Trie（前缀树）</strong>，每次推理前只查 1 条确定性规则：<strong>词表里是否存在其他更长的 Token，严格以当前末尾 Token 开头？</strong><br/>
+          ① <strong>不存在</strong>（如 Chat 模板末尾自带 <code>&lt;|im_end|&gt;\n&lt;|im_start|&gt;assistant\n</code>）→ 直接正常推理；<br/>
+          ② <strong>存在</strong>（如 <code>:</code> 下挂着 <code>://</code>、<code>处</code> 下挂着 <code>处方</code>、<code>' '</code> 下挂着几万个英文词）→ 自动退回末尾 Token 并加前缀约束，且<strong>不会误伤正常句子</strong>——因为原 Token 本身也留在候选集里，语境确实该停在 <code>:</code> 时模型仍会选回它，且仅在首步做一次 Logits Mask，后续生成零开销。<br/>
+          <strong>实务口诀：</strong>普通 Chat 对话因有角色边界符一般无需开启；但做 <strong>Assistant Prefill（强制 JSON 前缀）</strong>、<strong>代码/文本续写</strong> 或 <strong>正则约束解码</strong> 时，强烈建议开启。
+        </div>
+        <div class="callout amber">
+          <strong>日常写英文 Prompt 立刻能用的铁律：</strong>英文词表习惯把前导空格与单词合并（如 <code>' Tokyo'</code>）。千万别在英文 Prompt 末尾顺手多敲一个空格（如 <code>"The host city of the 2020 Olympics was "</code>），孤立末尾空格会直接破坏词边界，干扰正常续写！
+        </div>
+      </section>
+
+      <!-- Section 7: Practice & Quiz -->
+      <section id="practice" class="card">
+        <span class="section-tag" style="background:var(--amber-bg);color:var(--amber);">Part 6 · Colab 复现与 6 题自测</span>
+        <h2>7. 在 Colab 复现全部实验 + 6 题检验掌握度</h2>
+        <p>
+          完整代码与 Fertility 柱状图已开源为统一 Notebook，支持 Colab 免费 T4 GPU 与本地 JupyterLab：
+          <a href="https://colab.research.google.com/github/binlidaily/binlidaily.github.io/blob/master/notebooks/llm-mastery/lesson02_tokenizer_traps.ipynb" target="_blank" rel="noopener" style="color:#ea580c;font-weight:700;">☁️ 在 Colab 打开第 02 课 Notebook ↗</a>
+        </p>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:10px;background:var(--amber-bg);border:1px solid var(--amber-border);margin:14px 0;font-size:14px;color:#78350f;">
+          <span><strong>当前自测成绩：</strong><span id="m02-q-score">0 / 6</span></span>
+          <button id="m02-q-reset" type="button" style="padding:5px 12px;border-radius:999px;border:1px solid #d97706;background:#fff;color:#b45309;font-weight:700;cursor:pointer;">重新作答</button>
+        </div>
+        <div id="m02-q-root"></div>
+
+        <h3 style="margin-top:20px;">费曼自检（不看正文，试着用 60 秒讲清楚）</h3>
+        <details class="feynman">
+          <summary>1. 为什么 Qwen2.5 宁愿多花一倍 Token 把 100 拆成 '1' '0' '0'，也不每 3 位合并？</summary>
+          <div class="ans">每 3 位从左到右硬切会让多位数加减法的个/十/百位完全错位（如 7 位数末尾留 1 位，8 位数末尾留 2 位），破坏竖式对齐；正则强拆单数字（<code>\p{N}</code>）虽增加数字 Token 数，但让每一位拥有独立位置，显著提升算术与数值推理精度。</div>
+        </details>
+        <details class="feynman">
+          <summary>2. 什么是 Token Healing？为什么直接给模型喂 "访问官方网站：https:" 会生成非法的 "https: //"？</summary>
+          <div class="ans">训练时 <code>https://</code> 几乎总被切为 <code>['https', '://']</code>，模型很少见过独立冒号后接 <code>//</code>。Token Healing 把末尾被切断的 <code>':'</code> 退回一步，从前一个安全位置预测并约束只保留以 <code>':'</code> 开头的词表候选，从而以 99.96% 的概率恢复完整 <code>'://'</code>。</div>
+        </details>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+(function() {
+  const SAMPLES = [
+    { label: "中文日常", raw: "医生听完他的症状，立刻开了一张处方，让他去药店买药。",
+      qwen: ["医生","听完","他的","症状","，","立刻","开","了一","张","处方","，","让他","去","药店","买","药","。"],
+      cl100k: ["FRAG:医[E5 8C]","FRAG:医[BB]","生","听","完","他","的","FRAG:症[E7]","FRAG:症[97]","FRAG:症[87]","FRAG:状[E7]","FRAG:状[8A B6]","，","立","FRAG:刻[E5 88]","FRAG:刻[BB]","开","了","一","张","处","方","，","FRAG:让[E8 AE]","FRAG:让[A9]","他","去","FRAG:药[E8 8D]","FRAG:药[AF]","店","FRAG:买[E4 B9]","FRAG:买[B0]","FRAG:药[E8 8D]","FRAG:药[AF]","。"],
+      o200k: ["医生","听","完","他的","症","状","，","立","刻","开","了一","张","处","方","，让","他","去","药","店","买","药","。"],
+      note: "26 汉字：Qwen2.5 仅 17 Token；cl100k 暴涨到 35 Token（2.06× 通胀）。注意标红块显示的是汉字的 UTF-8 原始十六进制字节切片（如「医」的 3 字节 E5 8C BB 被切成 E5 8C 与 BB，不是偏旁部首，单独拿出来无法渲染成字符）；o200k 改善至 22 Token。" },
+    { label: "多位数算术", raw: "8374921 + 5920184 = 14295105",
+      qwen: ["8","3","7","4","9","2","1"," +"," ","5","9","2","0","1","8","4"," ="," ","1","4","2","9","5","1","0","5"],
+      cl100k: ["837","492","1"," +"," ","592","018","4"," ="," ","142","951","05"],
+      o200k: ["837","492","1"," +"," ","592","018","4"," ="," ","142","951","05"],
+      note: "cl100k/o200k 每 3 位硬切导致个位参差不齐（'1'、'4'、'05'）；Qwen2.5 强制拆单数字换取清晰的逐位对齐。" },
+    { label: "生僻字+Emoji", raw: "饕餮盛宴🍜🚀不可思议",
+      qwen: ["饕","餮","盛宴","🍜","🚀","不可思议"],
+      cl100k: ["FRAG:饕[E9]","FRAG:饕[A5]","FRAG:饕[95]","FRAG:餮[E9]","FRAG:餮[A4]","FRAG:餮[AE]","FRAG:盛[E7 9B]","FRAG:盛[9B]","FRAG:宴[E5 AE]","FRAG:宴[B4]","FRAG:🍜[F0 9F]","FRAG:🍜[8D]","FRAG:🍜[9C]","FRAG:🚀[F0 9F]","FRAG:🚀[9A]","FRAG:🚀[80]","不","可","思","议"],
+      o200k: ["FRAG:饕[E9 A5]","FRAG:饕[95]","FRAG:餮[E9 A4]","FRAG:餮[AE]","盛","宴","FRAG:🍜[F0 9F 8D]","FRAG:🍜[9C]","FRAG:🚀[F0 9F 9A]","FRAG:🚀[80]","不可","思","议"],
+      note: "10 字符：Qwen2.5 仅 6 Token；cl100k 爆拆为 20 Token（3.33× 通胀！生僻字 3 字节全碎，4 字节 Emoji 如 🍜=F0 9F 8D 9C 被拆成 [F0 9F]+[8D]+[9C] 三个字节块）。" },
+    { label: "英文拼写", raw: "How many 'b's are in blueberry? Count carefully.",
+      qwen: ["How"," many"," '","b","'s"," are"," in"," blue","berry","?"," Count"," carefully","."],
+      cl100k: ["How"," many"," '","b","'s"," are"," in"," blue","berry","?"," Count"," carefully","."],
+      o200k: ["How"," many"," '","b","'s"," are"," in"," blueberry","?"," Count"," carefully","."],
+      note: "o200k 把 ' blueberry' 整个焊成 1 个 Token，模型压根看不到内部单个字母，因此常算错字母个数。" },
+    { label: "Python 缩进", raw: "def calc(x):\n    if x > 0:\n        return x * 2\n    return 0",
+      qwen: ["def"," calc","(x","):\n","   "," if"," x"," >"," ","0",":\n","       "," return"," x"," *"," ","2","\n","   "," return"," ","0"],
+      cl100k: ["def"," calc","(x","):\n","   "," if"," x"," >"," ","0",":\n","       "," return"," x"," *"," ","2","\n","   "," return"," ","0"],
+      o200k: ["def"," calc","(x","):\n","   "," if"," x"," >"," ","0",":\n","       "," return"," x"," *"," ","2","\n","   "," return"," ","0"],
+      note: "三款现代分词器完全一致（22 Token）：8 空格缩进被合并成 ['       ', ' return']，节省大量代码上下文。" },
+    { label: "JSON 接口", raw: '{"user_id": 2048, "role": "admin", "active": true}',
+      qwen: ['{"',"user","_id",'":'," ","2","0","4","8",",",' "',"role",'":',' "',"admin",'",',' "',"active",'":'," true","}"],
+      cl100k: ['{"',"user","_id",'":'," ","204","8",",",' "',"role",'":',' "',"admin",'",',' "',"active",'":'," true","}"],
+      o200k: ['{"',"user","_id",'":'," ","204","8",",",' "',"role",'":',' "',"admin",'",',' "',"active",'":'," true","}"],
+      note: "结构符号都被合并成单 Token，唯一差异仍来自数字 2048 的单数字 vs 三位切分。" }
+  ];
+
+  let curS = 0;
+  const stabs = document.getElementById("m02-stabs");
+  function drawSample() {
+    const s = SAMPLES[curS];
+    stabs.innerHTML = SAMPLES.map((it, i) => `<button class="tab-pill ${i===curS?'active':''}" data-si="${i}" type="button">${it.label}</button>`).join("");
+    document.getElementById("m02-sraw").textContent = s.raw;
+    const lanes = [
+      { name: "Qwen2.5 (151,936 词表)", pcs: s.qwen, col: "#2563eb" },
+      { name: "GPT-4 · cl100k_base (100,277 词表)", pcs: s.cl100k, col: "#e11d48" },
+      { name: "GPT-4o · o200k_base (200,019 词表)", pcs: s.o200k, col: "#059669" }
+    ];
+    document.getElementById("m02-slanes").innerHTML = lanes.map(ln => {
+      const chips = ln.pcs.map((p, i) => {
+        const bad = p.startsWith("FRAG:");
+        if (bad) {
+          const body = p.slice(5);
+          const m = body.match(/^(.*)\[(.*)\]$/);
+          const ch = m ? m[1] : "", hx = m ? m[2] : body;
+          return `<span class="chip bad" title="字符「${ch}」的 UTF-8 原始字节切片 0x${hx.replace(/ /g,' 0x')}（非偏旁部首，无法单独解码）">${ch} <span style="opacity:.78;font-size:11px;">[${hx}]</span></span>`;
+        }
+        const shown = p.replace(/\n/g, "↵\n").replace(/ /g, "·");
+        return `<span class="chip c${i%4}">${shown.replace(/</g,"&lt;")}</span>`;
+      }).join("");
+      return `<div class="tok-lane"><div class="tok-lane-head"><strong style="color:${ln.col};">${ln.name}</strong><span class="mono" style="font-weight:700;">共 ${ln.pcs.length} Token（${(ln.pcs.length/s.raw.length).toFixed(2)} tok/字）</span></div><div class="tok-chips">${chips}</div></div>`;
+    }).join("");
+    document.getElementById("m02-snote").textContent = s.note;
+  }
+  stabs.addEventListener("click", e => { const b = e.target.closest("[data-si]"); if (b) { curS = Number(b.dataset.si); drawSample(); } });
+  drawSample();
+
+  // Vocab calculator
+  const MODELS = {
+    "0.5B": { body: 0.358e9, d: 896, t: true },
+    "1.5B": { body: 1.310e9, d: 1536, t: true },
+    "7B":   { body: 6.526e9, d: 3584, t: false },
+    "70B":  { body: 68.10e9, d: 8192, t: false }
+  };
+  let curM = "1.5B";
+  const vs = document.getElementById("m02-vslider"), tcb = document.getElementById("m02-tied");
+  function drawCalc() {
+    const m = MODELS[curM], V = Number(vs.value), mult = tcb.checked ? 1 : 2;
+    const vp = V * m.d * mult, pct = vp / (m.body + vp) * 100;
+    document.getElementById("m02-vlbl").textContent = V.toLocaleString();
+    document.getElementById("m02-calc").innerHTML = `
+      <div class="calc-card"><strong>${(vp/1e6).toFixed(1)}M</strong><span>词表层总参数</span></div>
+      <div class="calc-card"><strong style="color:${pct>25?'var(--rose)':pct>15?'var(--amber)':'var(--green)'};">${pct.toFixed(1)}%</strong><span>占全模型比例</span></div>
+      <div class="calc-card"><strong>${(vp*2/1024**3).toFixed(2)} GB</strong><span>FP16 词表显存</span></div>
+      <div class="calc-card"><strong>${(2*V*m.d/1e6).toFixed(0)}M</strong><span>每词输出 FLOPs</span></div>`;
+  }
+  document.getElementById("m02-mtabs").addEventListener("click", e => {
+    const b = e.target.closest("[data-m]"); if (!b) return;
+    document.querySelectorAll("#m02-mtabs .tab-pill").forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); curM = b.dataset.m; tcb.checked = MODELS[curM].t; drawCalc();
+  });
+  vs.addEventListener("input", drawCalc); tcb.addEventListener("change", drawCalc); drawCalc();
+
+  // Quiz
+  const QUIZ = [
+    { q: "1. 为什么 Qwen2.5 把数字 2048 拆成 ['2','0','4','8']，而 GPT-4 (cl100k) 拆成 ['204','8']？", opts: ["Qwen 词表装不下三位数", "两者正则预切分规则不同（单数字 \\p{N} vs 最多三位 \\p{N}{1,3}），单数字利于算术按位对齐", "cl100k 不支持阿拉伯数字", "随机训练结果"], ans: 1, exp: "禁止数字合并虽增加数字 Token 数，但彻底避免了多位数算术中个十百位错位。" },
+    { q: "2. 26 字中文在 cl100k 上切出 35 Token（出现字节碎片），Qwen2.5 仅 17 Token。以下哪项不是它的影响？", opts: ["按 Token 计费贵约 2 倍", "同等窗口能装的中文只有约一半", "生成同样字数需跑约 2 倍步数", "cl100k 会因缺少汉字直接报 <UNK> 崩溃"], ans: 3, exp: "Byte-Level BPE 带 Byte-Fallback（回退到 256 单字节），不会报 <UNK> 崩溃，只会膨胀 Token 数。" },
+    { q: "3. 为什么 0.5B~1.5B 小模型通常不贸然上 50 万词表？", opts: ["PyTorch 限制词表上限", "词表参数 V×d 会吃掉半数以上显存与参数，并拖慢输出层 Softmax 及产生鬼魂 Token", "50 万词表会增加中文 Token 数", "大词表不能开 Weight Tying"], ans: 1, exp: "小模型 d_model 占比受 V 放大极快，且每词输出头开销随 V 线性上升。" },
+    { q: "4. 输入 '{\"status\": \"succ' 给 Qwen2.5-1.5B 裸续写，为何 98.4% 接出 'es'（拼成 \"succes\"）？", opts: ["模型不懂拼写", "训练时 success 几乎总为完整 Token，中间强行截断破坏了词边界分布", "双引号干扰掩码", "FP16 溢出"], ans: 1, exp: "典型 Token Boundary 偏移：模型几乎从未见过 ['succ','ess'] 这种切法。" },
+    { q: "5. Token Healing 修复 '访问官方网站：https:' 的核心操作是？", opts: ["把温度调高到 2.0", "末尾补一个空格", "退回末尾 ':' Token，从前一个安全位置预测并只保留以 ':' 开头的候选词采样", "重训 Tokenizer"], ans: 2, exp: "退回 1 个 Token 加前缀约束，让模型完整选出最熟悉的 '://'（99.96%）。" },
+    { q: "6. 写英文 Prompt 时为何最好别在结尾随手多敲一个空格？", opts: ["英文单词词表通常自带前导空格（如 ' Tokyo'），末尾孤立空格会破坏词边界", "空格是非法字符", "显存会翻倍", "分词器会自动删空格"], ans: 0, exp: "末尾裸空格会强行拆开下一个预期词的前导空格边界，干扰模型续写。" }
+  ];
+  const qr = document.getElementById("m02-q-root"); let qs = {};
+  function drawQuiz() {
+    qr.innerHTML = QUIZ.map((it, qi) => {
+      const pk = qs[qi];
+      const opts = it.opts.map((o, oi) => {
+        let c = "opt-btn"; if (pk !== undefined) { if (oi === it.ans) c += " correct"; else if (oi === pk) c += " wrong"; }
+        return `<button class="${c}" data-q="${qi}" data-o="${oi}" ${pk!==undefined?"disabled":""} type="button">${String.fromCharCode(65+oi)}. ${o}</button>`;
+      }).join("");
+      return `<div class="quiz-item"><div class="quiz-q">${it.q}</div><div class="quiz-opts">${opts}</div><div class="quiz-exp ${pk!==undefined?"show":""}"><strong>${pk===it.ans?"✅ 正确！":"❌ 再看下解析："}</strong>${it.exp}</div></div>`;
+    }).join("");
+    const ok = Object.entries(qs).filter(([qi, oi]) => QUIZ[qi].ans === oi).length;
+    document.getElementById("m02-q-score").textContent = `${ok} / ${QUIZ.length}`;
+  }
+  qr.addEventListener("click", e => { const b = e.target.closest(".opt-btn"); if (b && !b.disabled) { qs[Number(b.dataset.q)] = Number(b.dataset.o); drawQuiz(); } });
+  document.getElementById("m02-q-reset").addEventListener("click", () => { qs = {}; drawQuiz(); });
+  drawQuiz();
+})();
+</script>
