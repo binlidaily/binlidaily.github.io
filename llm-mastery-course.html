@@ -347,7 +347,7 @@ permalink: /llm-mastery-course/
       desc: "承接 Karpathy 基础，切入 Qwen2.5 真实词表、Weight Tying、上下文表征分叉与解码器架构动机。",
       lessons: [
         { no: "01", state: "published", href: "/llm-mastery-01-pipeline/", tag: "已上线 · 含视频", title: "一句话进大模型，到底经历了哪几关？（全透明 X 光透视）", hook: "末尾 6 字完全相同，改了开头职业为何从“处方”秒切到“罚单”？揭秘 Weight Tying 共享 15.1% 参数与 28 层 Logit Lens 脑内演化。", ex: "医生/交警开单对照 · Qwen2.5-1.5B 全链路实跑", nb: "notebooks/llm-mastery/lesson01_pipeline.ipynb" },
-        { no: "02", state: "planned", tag: "Fast-Track", title: "生产级 Tokenizer 深坑：数字切分、大词表代价与 Token Healing", hook: "跳过基础 BPE，直击工业暗坑：为什么“了一”合一块、“100”拆三位？对比不同主流分词器压缩率与边界粘连。", ex: "数字/中文/代码缩进切分对比（Qwen2.5 vs tiktoken）" },
+        { no: "02", state: "current", tag: "正在精学 · 含Colab", title: "生产级 Tokenizer 深坑：数字切分、大词表代价与 Token Healing", hook: "跳过基础 BPE，直击工业暗坑：为什么“了一”合一块、“100”拆三位？对比不同主流分词器压缩率与边界粘连。", ex: "数字/中文/代码缩进切分对比（Qwen2.5 vs tiktoken）", nb: "notebooks/llm-mastery/lesson02_tokenizer_traps.ipynb" },
         { no: "03", state: "planned", tag: "Fast-Track", title: "静态 Embedding vs 上下文表征、Tied Weights 与“预测即压缩”", hook: "为何现代 Decoder 第 0 层词向量做不好词类比？追踪 L0→L14→L27 多义词分叉，核算交叉熵、PPL 与 BPB。", ex: "「发烧」跨语境向量分叉 · 逐词 BPB 压缩账" },
         { no: "04", state: "planned", tag: "前置动机", title: "架构之争：当年 8 项输给 BERT，为什么 Decoder-only 一统天下？", hook: "Encoder / Enc-Dec / Prefix-LM / Decoder 四强对决：为何生成归纯解码器，而检索与重排仍离不开双向 Encoder？", ex: "Causal vs Prefix-LM 掩码与多轮缓存复用实测" }
       ]
