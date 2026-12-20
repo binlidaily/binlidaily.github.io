@@ -1,0 +1,773 @@
+---
+layout: post
+title: "一句话进大模型，到底经历了哪几关？"
+subtitle: "现代 LLM 全景拆解 第 01 课 · 实跑 Qwen2.5-1.5B、28 层脑内演化交互与 1080p 讲解视频"
+excerpt: "拿两句末尾 6 字完全一样的中文，拆开本地 15 亿参数大模型：顺着 5 个躲不开的问题走完 5 道关卡，附 29 层真实 Logit Lens 交互实验、Colab Notebook 与 1080p 讲解视频。"
+tags: [LLM, 大模型, Transformer, Qwen, 现代LLM全景]
+author: 思成言
+comments: true
+published: true
+permalink: /llm-mastery-01-pipeline/
+---
+<style>
+.content-shell--post:has(#llm-m01) { width: min(1600px, calc(100% - 24px)); }
+#llm-m01 {
+  border-radius: 16px;
+  overflow: visible;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-soft: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --text-light: #64748b;
+  --accent: #2563eb;
+  --accent-bg: #eff6ff;
+  --accent-border: #bfdbfe;
+  --rose: #e11d48;
+  --rose-bg: #fff1f2;
+  --rose-border: #fecdd3;
+  --green: #059669;
+  --green-bg: #ecfdf5;
+  --green-border: #a7f3d0;
+  --amber: #b45309;
+  --amber-bg: #fffbeb;
+  --amber-border: #fde68a;
+  --purple: #7c3aed;
+  --purple-bg: #f5f3ff;
+  --purple-border: #ddd6fe;
+  --teal: #0f766e;
+  --teal-bg: #f0fdfa;
+  --radius: 14px;
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.75;
+  font-size: 15.5px;
+
+  & * { box-sizing: border-box; margin: 0; padding: 0; }
+  & p { text-indent: 0 !important; color: var(--text-muted); margin-bottom: 12px; }
+  & code, & pre, & .mono { font-family: "SF Mono", Menlo, Monaco, Consolas, monospace; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    max-width: 1320px;
+    margin: 0 auto;
+    gap: 28px;
+    padding: 24px 20px 72px;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 14px;
+    box-shadow: var(--shadow);
+  }
+  .series-back {
+    display: block;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 7px 10px;
+    border-radius: 8px;
+    text-decoration: none;
+    background: #0f172a;
+    color: #fff;
+    margin-bottom: 12px;
+  }
+  .series-back:hover { background: var(--accent); }
+  .series-nav {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .series-nav span, .series-nav a {
+    flex: 1;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 6px;
+    border-radius: 7px;
+    text-decoration: none;
+    background: var(--surface-soft);
+    color: var(--text-light);
+  }
+  .series-nav .current { background: var(--accent); color: #fff; }
+  .sidebar-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-light);
+    margin-bottom: 10px;
+    padding: 0 8px;
+  }
+  .toc { list-style: none; display: flex; flex-direction: column; gap: 3px; }
+  .toc a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    color: var(--text-muted);
+    font-size: 13px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    transition: all 0.15s ease;
+  }
+  .toc a:hover, .toc a.active {
+    background: var(--accent-bg);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .toc-num {
+    font-size: 11px;
+    font-weight: 700;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: var(--surface-soft);
+    color: var(--text-light);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* Main column */
+  .main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+
+  .hero {
+    background: linear-gradient(135deg, #0b1220 0%, #172554 55%, #1d4ed8 100%);
+    color: #fff;
+    border-radius: 18px;
+    padding: 32px 34px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #dbeafe;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  .hero h1 { font-size: 27px; line-height: 1.32; margin-bottom: 10px; color: #fff; border: 0; padding: 0; }
+  .hero p { color: #cbd5e1; max-width: 820px; font-size: 15px; margin-bottom: 0; }
+  .hero-links { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .hero-links a {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.15s;
+  }
+  .hero-links a.colab { background: #ea580c; border-color: #fb923c; }
+  .hero-links a:hover { background: rgba(255, 255, 255, 0.26); }
+  .hero-links a.colab:hover { background: #c2410c; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 26px 28px;
+    box-shadow: var(--shadow);
+    scroll-margin-top: 24px;
+  }
+  .section-tag {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-bg);
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .card h2 { font-size: 20.5px; margin: 0 0 12px; padding: 0; border: 0; color: var(--text); }
+  .card h3 { font-size: 16px; margin: 18px 0 8px; color: var(--text); }
+  .card ul.clean { padding-left: 20px; margin-bottom: 12px; color: var(--text-muted); }
+  .card ul.clean li { margin-bottom: 6px; font-size: 14.8px; }
+  code.inline { background: var(--surface-soft); padding: 1px 6px; border-radius: 5px; font-size: 13px; color: var(--text); }
+
+  /* Contrast & Flow */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+  .cmp-box {
+    padding: 16px 18px; border-radius: 12px;
+    background: var(--surface-soft); border: 1px solid var(--border);
+  }
+  .cmp-box.a { border-top: 3.5px solid var(--accent); }
+  .cmp-box.b { border-top: 3.5px solid var(--rose); }
+  .cmp-lbl { font-size: 12px; font-weight: 700; color: var(--text-light); margin-bottom: 6px; }
+  .cmp-sent { font-size: 15.5px; font-weight: 750; color: var(--text); }
+
+  .flow-map { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 14px 0 16px; }
+  .flow-step {
+    padding: 13px 11px; border-radius: 12px; background: #f8fafc;
+    border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px;
+    text-decoration: none; color: inherit; transition: transform 0.15s, border-color 0.15s;
+  }
+  .flow-step:hover { transform: translateY(-2px); border-color: #93c5fd; }
+  .flow-step.is-core { background: linear-gradient(180deg, #f5f3ff, #eff6ff); border-color: #c4b5fd; }
+  .flow-num { font-family: "SF Mono", Menlo, monospace; font-size: 11px; font-weight: 800; color: var(--accent); }
+  .flow-step.is-core .flow-num { color: var(--purple); }
+  .flow-q { font-size: 11.8px; font-weight: 700; color: var(--amber); background: var(--amber-bg); border: 1px solid var(--amber-border); border-radius: 6px; padding: 3px 6px; line-height: 1.38; }
+  .flow-step h4 { font-size: 13.8px; font-weight: 800; color: var(--text); line-height: 1.3; margin: 0; }
+  .flow-step p { font-size: 12px; color: var(--text-muted); line-height: 1.48; margin: 0; }
+  .flow-io { margin-top: auto; padding-top: 6px; border-top: 1px dashed var(--border); font-family: "SF Mono", Menlo, monospace; font-size: 10.8px; color: var(--text-light); }
+
+  .baton {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    padding: 10px 14px; margin-bottom: 14px; border-radius: 10px;
+    background: #f8fafc; border: 1px solid var(--border); border-left: 3.5px solid #0f172a;
+    font-size: 13px; color: var(--text-muted);
+  }
+  .baton .stuck { color: var(--rose); font-weight: 700; }
+  .baton .solve { color: var(--green); font-weight: 700; }
+
+  .tok-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .tok {
+    display: inline-flex; flex-direction: column; align-items: center;
+    padding: 4px 8px; border-radius: 8px; background: #fff;
+    border: 1px solid var(--border); font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.25;
+  }
+  .tok span { font-family: "SF Mono", Menlo, monospace; font-size: 10px; color: var(--text-light); }
+  .tok.da { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
+  .tok.db { background: #ffe4e6; border-color: #fda4af; color: #9f1239; }
+  .tok.mg { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+
+  .callout { padding: 14px 16px; border-radius: 10px; margin: 14px 0; font-size: 14px; line-height: 1.68; border-left: 4px solid; }
+  .callout.blue { background: var(--accent-bg); border-color: var(--accent); color: #1e3a8a; }
+  .callout.amber { background: var(--amber-bg); border-color: #d97706; color: #78350f; }
+  .callout.rose { background: var(--rose-bg); border-color: var(--rose); color: #881337; }
+  .callout.green { background: var(--green-bg); border-color: var(--green); color: #065f46; }
+
+  .metric { padding: 13px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--border); text-align: center; }
+  .metric strong { display: block; font-size: 20px; font-family: "SF Mono", Menlo, monospace; color: var(--accent); }
+  .metric span { font-size: 12px; color: var(--text-muted); }
+
+  /* Interactive Widgets */
+  .interactive-box {
+    border: 1.5px solid var(--accent-border);
+    background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+    border-radius: 14px; padding: 18px 20px; margin: 14px 0;
+  }
+  .ctrl-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .slider { flex: 1 1 240px; accent-color: var(--purple); cursor: pointer; }
+  .pill-val { font-family: "SF Mono", Menlo, monospace; font-weight: 800; font-size: 13.5px; padding: 5px 12px; border-radius: 999px; background: var(--purple-bg); color: var(--purple); min-width: 112px; text-align: center; }
+  .btn-act {
+    padding: 6px 13px; border-radius: 999px; border: 1px solid var(--purple);
+    background: var(--purple); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .btn-act.ghost { background: #fff; color: var(--purple); }
+  .lens-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+  .lens-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .lens-card .k { font-size: 11.5px; color: var(--text-light); }
+  .lens-card .v { font-size: 18.5px; font-weight: 800; font-family: "SF Mono", Menlo, monospace; margin-top: 2px; }
+  .lens-card .s { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .lens-note { padding: 11px 14px; border-radius: 10px; background: var(--purple-bg); color: #4c1d95; font-size: 13.5px; }
+
+  .bar-row { display: grid; grid-template-columns: 64px 72px 1fr 64px; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13.5px; }
+  .bar-track { height: 13px; background: var(--surface-soft); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #06b6d4); border-radius: 999px; transition: width 0.2s; }
+  .bar-fill.top { background: linear-gradient(90deg, #e11d48, #f97316); }
+
+  /* Quiz */
+  .quiz-item { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; background: #fff; }
+  .quiz-q { font-weight: 750; font-size: 14.5px; margin-bottom: 10px; color: var(--text); }
+  .quiz-opts { display: grid; gap: 7px; }
+  .opt-btn {
+    text-align: left; padding: 9px 13px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--surface-soft); color: var(--text); font-size: 13.5px; cursor: pointer;
+  }
+  .opt-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-bg); }
+  .opt-btn.correct { background: var(--green-bg); border-color: #34d399; color: #065f46; font-weight: 700; }
+  .opt-btn.wrong { background: var(--rose-bg); border-color: #fda4af; color: #9f1239; }
+  .quiz-exp { display: none; margin-top: 9px; padding: 10px 13px; border-radius: 9px; background: #f8fafc; border-left: 3px solid var(--accent); font-size: 13px; color: var(--text-muted); }
+  .quiz-exp.show { display: block; }
+
+  details.feynman { border: 1px solid var(--border); border-radius: 11px; padding: 13px 16px; margin-top: 10px; background: #fafcff; }
+  details.feynman summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--text); }
+  details.feynman .ans { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--border); font-size: 13.5px; color: var(--text-muted); }
+
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; padding: 14px 10px 56px; }
+    .sidebar { position: static; }
+    .flow-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-2, .grid-4, .lens-cards { grid-template-columns: 1fr; }
+    .hero, .card { padding: 20px 18px; }
+  }
+}
+</style>
+
+<div id="llm-m01">
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="series-back" href="/llm-mastery-course/">← 现代 LLM 全景课程 (41 课)</a>
+      <div class="series-nav">
+        <span class="current">01 本课</span>
+        <span>02 预告</span>
+      </div>
+      <div class="sidebar-title">本课目录</div>
+      <ul class="toc">
+        <li><a href="#summary-video"><span class="toc-num">🎬</span>1080p 语音讲解视频</a></li>
+        <li><a href="#overview"><span class="toc-num">1</span>现象与 5 步整体流程</a></li>
+        <li><a href="#step-12"><span class="toc-num">2</span>第 1–2 关：切词与查表</a></li>
+        <li><a href="#step-3"><span class="toc-num">3</span>第 3 关：28 层上下文加工</a></li>
+        <li><a href="#sim-lens"><span class="toc-num">4</span>互动①：28 层脑内透视</a></li>
+        <li><a href="#step-45"><span class="toc-num">5</span>第 4–5 关：打分与循环</a></li>
+        <li><a href="#sim-temp"><span class="toc-num">6</span>互动②：Softmax 温度实验</a></li>
+        <li><a href="#ledger"><span class="toc-num">7</span>两笔账与 2 个常见疑问</a></li>
+        <li><a href="#practice"><span class="toc-num">8</span>Colab 实操与 6 题自测</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <!-- Hero -->
+      <header class="hero">
+        <div class="hero-badge">现代 LLM 全景拆解 · M01 第 01 课（附 Colab 实跑与 1080p 视频）</div>
+        <h1>一句话进大模型，到底经历了哪几关？</h1>
+        <p>
+          不背术语，也不停留在黑盒概念。拿两句末尾 6 个字完全相同的中文，直接拆开本地运行的 15 亿参数开源模型（<code>Qwen2.5-1.5B</code>）：顺着 5 个躲不开的问题走完 5 道关卡，亲眼看清它如何从“不带语境的静态词向量”，经过 28 层逐层分化，一边预测出“处方”，一边预测出“罚单”。
+        </p>
+        <div class="hero-links">
+          <a class="colab" href="https://colab.research.google.com/github/binlidaily/binlidaily.github.io/blob/master/notebooks/llm-mastery/lesson01_pipeline.ipynb" target="_blank" rel="noopener">☁️ Open in Google Colab 实跑</a>
+          <a href="https://github.com/binlidaily/binlidaily.github.io/blob/master/notebooks/llm-mastery/lesson01_pipeline.ipynb" target="_blank" rel="noopener">🐙 查看 GitHub Notebook</a>
+          <a href="/llm-mastery-course/">📚 全部 41 课大纲</a>
+        </div>
+      </header>
+
+      <!-- Video Card -->
+      <section id="summary-video" class="card" style="padding:24px 28px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+          <div>
+            <span class="section-tag" style="margin-bottom:6px;">配套精修讲解视频 · 可直接用于复盘</span>
+            <h2 style="margin:0;">🎬 3 分 44 秒看懂一句话走进大模型的 5 道关卡</h2>
+          </div>
+          <span style="font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:999px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;">3 分 44 秒 · 1080p · 词画同步动效 · 中文配音短字幕</span>
+        </div>
+        <p style="margin-bottom:14px;">用本机实跑的 Qwen2.5-1.5B 真实数值串讲：5 步问题接力链、静态查表差值 0.000000、28 层 Logit Lens 实测动画曲线、Softmax 4 倍放大、KV Cache 2.63× 提速与 Weight Tying。</p>
+        <video controls preload="metadata" poster="/img/AI/llm-mastery/lesson01-pipeline/lesson01-poster.png" style="display:block;width:100%;border-radius:12px;border:1px solid var(--border);background:#070d1a;box-shadow:0 8px 24px rgba(15,23,42,.12);">
+          <source src="/img/AI/llm-mastery/lesson01-pipeline/lesson01-pipeline.mp4" type="video/mp4">
+          你的浏览器暂不支持 HTML5 视频。
+        </video>
+      </section>
+
+      <!-- Section 1: Phenomenon & Big Picture -->
+      <section id="overview" class="card">
+        <span class="section-tag">Part 1 · 现象与全景</span>
+        <h2>1. 先看现象，再看整体流程：5 个问题串起大模型的 5 道关</h2>
+        <p>先不讲原理，直接看本地实跑 <code class="inline">Qwen2.5-1.5B</code>（底座模型）的真实输出。给它输入两句结构对称、末尾 6 个字（<code class="inline">，立刻开了一张</code>）完全相同的话：</p>
+        <div class="grid-2">
+          <div class="cmp-box a">
+            <div class="cmp-lbl">句子 A（前文是「医生 / 症状」）</div>
+            <div class="cmp-sent">医生听完他的症状，立刻开了一张 → <span style="color:var(--accent)">处方，让他去药店买药。</span></div>
+          </div>
+          <div class="cmp-box b">
+            <div class="cmp-lbl">句子 B（前文是「交警 / 解释」）</div>
+            <div class="cmp-sent">交警听完他的解释，立刻开了一张 → <span style="color:var(--rose)">罚单，罚款100元。</span></div>
+          </div>
+        </div>
+        <p>模型里并没有写任何 <code class="inline">if "交警" in text</code> 的规则，也没有存一本生活常识词典，本质上只是 <strong>15.4 亿个浮点数</strong>。不管你在让它写代码、翻译还是聊天，它底层做的都是同一件事——<strong>根据已经看到的全部内容，预测下一个最可能出现的词</strong>。</p>
+        <p>要把一句中文交给只会做数值计算的机器，并让它吐出连贯的下一句话，路上会依次遇到 <strong>5 个必须解决的问题</strong>，每个问题正好引出一道关卡（点击卡片跳转）：</p>
+
+        <div class="flow-map">
+          <a class="flow-step" href="#step-12">
+            <span class="flow-num">问题 ① → 第 1 关</span>
+            <div class="flow-q">计算机不认汉字怎么办？</div>
+            <h4>切词编号<br/>Tokenizer</h4>
+            <p>按词表把句子切成词块，映射成对应的整数编号。</p>
+            <div class="flow-io">输出：9 个整数 ID</div>
+          </a>
+          <a class="flow-step" href="#step-12">
+            <span class="flow-num">问题 ② → 第 2 关</span>
+            <div class="flow-q">整数编号没法表达词义？</div>
+            <h4>查表取词向量<br/>Embedding</h4>
+            <p>按编号查词向量表，把每个词变成 1536 维浮点数向量。</p>
+            <div class="flow-io">输出：(9, 1536) 静态向量</div>
+          </a>
+          <a class="flow-step is-core" href="#step-3">
+            <span class="flow-num">问题 ③ → 第 3 关</span>
+            <div class="flow-q">查死表不带上下文怎么办？</div>
+            <h4>多层上下文加工<br/>Transformer ×28</h4>
+            <p>每层做两步：Attention 联系前文 + FFN 结合知识加工。</p>
+            <div class="flow-io">输出：融合前文的 (9, 1536)</div>
+          </a>
+          <a class="flow-step" href="#step-45">
+            <span class="flow-num">问题 ④ → 第 4 关</span>
+            <div class="flow-q">1536 个小数怎么变回词？</div>
+            <h4>词表打分转概率<br/>LM Head + Softmax</h4>
+            <p>拿最后位置向量和 15 万词算相似度，转成概率选 1 词。</p>
+            <div class="flow-io">输出：1 个词 '处方'/'罚'</div>
+          </a>
+          <a class="flow-step" href="#step-45">
+            <span class="flow-num">问题 ⑤ → 第 5 关</span>
+            <div class="flow-q">只出 1 个词，怎么说整句？</div>
+            <h4>逐词循环与缓存<br/>自回归 + KV Cache</h4>
+            <p>把新词拼回句尾重复前 4 步，并用缓存省去历史重算。</p>
+            <div class="flow-io">输出：完整回答直到 &lt;EOS&gt;</div>
+          </a>
+        </div>
+
+        <div class="grid-2">
+          <div class="cmp-box">
+            <div class="cmp-lbl">📖 训练阶段（Pre-training）</div>
+            <p style="margin:0;font-size:13.8px;">拿海量文本反复走 <strong>第 1→4 关</strong> 猜下一个词，算预测结果和真实词的误差，再反向传播微调 15.4 亿个参数，把语法和常识学进权重里。</p>
+          </div>
+          <div class="cmp-box" style="background:var(--accent-bg);border-color:var(--accent-border);">
+            <div class="cmp-lbl" style="color:var(--accent);">💬 推理阶段（Inference，本课聚焦）</div>
+            <p style="margin:0;font-size:13.8px;color:#1e3a8a;">15.4 亿个参数全部<strong>固定不变</strong>，只沿着上面的 <strong>5 步流程</strong> 做前向计算，把词一个接一个生成出来。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2: Stage 1 & 2 -->
+      <section id="step-12" class="card">
+        <span class="section-tag">Part 2 · 第 1–2 关</span>
+        <h2>2. 解决问题 ① &amp; ②：Tokenizer 切词与 Embedding 静态查表</h2>
+        <div class="baton">
+          <span><strong>当前输入：</strong>两句中文文本</span> →
+          <span class="stuck">问题 ①：机器只能算数字</span> →
+          <span class="solve">Tokenizer 切词编号</span> →
+          <span class="stuck">问题 ②：编号不含语义</span> →
+          <span class="solve">Embedding 查表取向量</span>
+        </div>
+
+        <p><strong>第 1 关（切词编号）：</strong>模型自带一本 151,936 个词块的词表，先把文本切分并替换成整数 ID。以下是 <code class="inline">Qwen2.5-1.5B</code> 的真实切分：</p>
+        <div class="grid-2">
+          <div class="cmp-box a">
+            <div class="cmp-lbl">句子 A（15 字符 → 9 Token）</div>
+            <div class="tok-row">
+              <div class="tok da">医生<span>103998</span></div><div class="tok">听完<span>118315</span></div><div class="tok">他的<span>100648</span></div>
+              <div class="tok da">症状<span>101368</span></div><div class="tok">，<span>3837</span></div><div class="tok">立刻<span>104770</span></div>
+              <div class="tok">开<span>29767</span></div><div class="tok mg">了一<span>99593</span></div><div class="tok">张<span>86341</span></div>
+            </div>
+          </div>
+          <div class="cmp-box b">
+            <div class="cmp-lbl">句子 B（15 字符 → 9 Token）</div>
+            <div class="tok-row">
+              <div class="tok db">交警<span>106604</span></div><div class="tok">听完<span>118315</span></div><div class="tok">他的<span>100648</span></div>
+              <div class="tok db">解释<span>104136</span></div><div class="tok">，<span>3837</span></div><div class="tok">立刻<span>104770</span></div>
+              <div class="tok">开<span>29767</span></div><div class="tok mg">了一<span>99593</span></div><div class="tok">张<span>86341</span></div>
+            </div>
+          </div>
+        </div>
+        <p>注意标黄的 <code class="inline">了一 (99593)</code>：按中文语感会切作“开了 / 一张”，但 BPE 分词器只看语料里的共现频率，把高频的“了一”合并成了 1 个 Token。所以两句末尾相同的 <strong>6 个字符</strong>，在模型里对应 <strong>5 个 Token</strong>。</p>
+
+        <p><strong>第 2 关（查表取词向量）：</strong>编号 <code class="inline">106604</code> 并不比 <code class="inline">3837</code> 在语义上“更大”，只是词表行号。模型按行号去查一张 <code class="inline">151,936 × 1,536</code> 的词向量表，把每个 ID 换成 <strong>1536 维</strong>的浮点数向量，整句话变成形状为 <code class="inline">(1, 9, 1536)</code> 的张量。</p>
+
+        <div class="callout amber">
+          <strong>但到这里立刻碰上问题 ③——静态查表是不看上下文的！</strong><br/>
+          就像翻新华字典：不管“张”出现在哪句话里，翻到同一页看到的释义都完全一样。本机实测中，两句话末尾 <code class="inline">'张' (86341)</code> 查表后的前 6 维都是 <code class="inline">[0.0041, 0.006, -0.0085, 0.0503, 0.0102, 0.0146]</code>——全部 1536 维最大差值严格为 <strong><code class="inline">0.000000</code></strong>。此时末尾的“张”还不知道前面是医生还是交警。
+        </div>
+      </section>
+
+      <!-- Section 3: Stage 3 -->
+      <section id="step-3" class="card">
+        <span class="section-tag">Part 3 · 第 3 关</span>
+        <h2>3. 解决问题 ③：28 层 Transformer 如何把前文语境融合进“张”？</h2>
+        <div class="baton">
+          <span><strong>承接上一关：</strong>9 条独立的 1536 维静态词向量（两句末尾 '张' 差值为 0）</span> →
+          <span class="stuck">问题 ③：词与词未交互，且缺少常识推断</span> →
+          <span class="solve">28 层 Transformer 逐层执行 Attention + FFN</span>
+        </div>
+        <p>这 9 个向量依次穿过 <strong>28 层结构相同、参数各自独立</strong>的 Transformer Block。每一层固定做两步：</p>
+        <ul class="clean">
+          <li><strong>第一步 · Attention（联系前文，提取相关线索）</strong>：模型里唯一让不同位置的词交换信息的模块。末尾的 <code class="inline">'张'</code> 向前看前面 8 个词（单向可见），给关键线索 <code class="inline">'医生'+'症状'</code>（或 <code class="inline">'交警'+'解释'</code>）分配更高权重，把它们的信息加权汇总到自己的向量里。</li>
+          <li><strong>第二步 · FFN（逐词独立加工，调出训练学到的知识）</strong>：输入句子里并没有出现“处方”二字。每个位置随后独立通过一个前馈网络（先升维到 8960 维再压回 1536 维），结合预训练阶段学进权重里的关联知识，把向量朝“处方”或“罚单”的方向推进。</li>
+        </ul>
+      </section>
+
+      <!-- Section 4: Interactive 1 - 28-Layer Logit Lens -->
+      <section id="sim-lens" class="card" style="border:2px solid var(--purple-border);">
+        <span class="section-tag" style="background:var(--purple-bg);color:var(--purple);">互动实验 ① · 真实 29 层张量数据</span>
+        <h2>4. 亲手拖动 28 层 Logit Lens：偷窥模型脑内在哪一层正式分叉</h2>
+        <p>把每一层末尾位置算出的 1536 维向量提前送进出口 <code class="inline">lm_head</code>，就能看到模型“走到第几层时，脑子里在想什么词”。拖动滑块或点击自动播放：</p>
+
+        <div class="interactive-box" style="border-color:var(--purple-border);background:#fafcff;">
+          <div class="ctrl-row">
+            <span class="pill-val" id="m01-layer-lbl">Embed (L00)</span>
+            <input class="slider" id="m01-layer-slider" type="range" min="0" max="28" value="0" />
+            <button class="btn-act" id="m01-play" type="button">▶ 自动播放演化</button>
+            <button class="btn-act ghost" id="m01-l25" type="button">直达分叉谷底 L25</button>
+          </div>
+
+          <div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 12px 6px;">
+            <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--text-muted);margin-bottom:6px;">
+              <span><b style="color:#7c3aed;">---</b> A/B 余弦相似度</span>
+              <span><b style="color:#2563eb;">━━</b> 句子 A → '处方'</span>
+              <span><b style="color:#f59e0b;">━━</b> 句子 B → '罚款'</span>
+              <span><b style="color:#e11d48;">━━</b> 句子 B → '罚'</span>
+            </div>
+            <svg id="m01-lens-svg" viewBox="0 0 860 220" style="width:100%;height:auto;display:block;"></svg>
+          </div>
+
+          <div class="lens-cards">
+            <div class="lens-card"><div class="k">A / B 余弦相似度</div><div class="v" id="m01-cos" style="color:var(--purple)">1.0000</div><div class="s" id="m01-cos-s">两句末尾向量完全重合</div></div>
+            <div class="lens-card"><div class="k">句子 A（医生）此刻 Top-1</div><div class="v" id="m01-a" style="color:var(--accent)">'张' (100.0%)</div><div class="s" id="m01-a-s">'处方' 概率：0.00%</div></div>
+            <div class="lens-card"><div class="k">句子 B（交警）此刻 Top-1</div><div class="v" id="m01-b" style="color:var(--rose)">'张' (100.0%)</div><div class="s" id="m01-b-s">'罚款' 0.00% · '罚' 0.00%</div></div>
+          </div>
+          <div class="lens-note" id="m01-note"></div>
+        </div>
+      </section>
+
+      <!-- Section 5: Stage 4 & 5 -->
+      <section id="step-45" class="card">
+        <span class="section-tag">Part 4 · 第 4–5 关</span>
+        <h2>5. 解决问题 ④ &amp; ⑤：词表打分转概率 + 自回归循环与 KV Cache</h2>
+        <div class="baton">
+          <span><strong>承接上一关：</strong>第 28 层输出的 1536 维向量</span> →
+          <span class="stuck">问题 ④：小数怎么变回词？</span> →
+          <span class="solve">LM Head + Softmax</span> →
+          <span class="stuck">问题 ⑤：怎么说完一整句且不重算？</span> →
+          <span class="solve">自回归循环 + KV Cache</span>
+        </div>
+
+        <p><strong>第 4 关（LM Head + Softmax）：</strong>走出第 28 层，模型<strong>只取出最后一个位置（第 9 位）</strong>的 1536 维向量，和输出层 <code class="inline">lm_head</code> 里全部 151,936 个词向量算点积得到原始得分（<strong>Logits</strong>），再用 <strong>Softmax</strong> 转成概率分布：</p>
+        <div class="callout blue">
+          <strong>一个直观的数学细节：</strong>句子 A 里 Top-1 <code class="inline">'处方'</code> 的 Logit 是 <strong>16.62</strong>，Top-2 <code class="inline">'药'</code> 是 <strong>15.24</strong>——原始分只差 <strong>1.38 分</strong>，概率却分别是 <strong>49.06%</strong> 和 <strong>12.31%</strong>。<br/>
+          原因在于 Softmax 的指数特性：<code class="inline">e^(16.62 - 15.24) = e^1.38 ≈ 3.98 倍</code>，而 49.06% ÷ 12.31% 恰好等于 <strong>3.98 倍</strong>。
+        </div>
+
+        <p><strong>第 5 关（自回归循环 + KV Cache）：</strong>走完前 4 关只生成了 <strong>1 个 Token</strong>（比如句子 B 选出 <code class="inline">'罚'</code>，概率 18.3%）。把它拼回原句末尾再跑一轮，下一轮 <code class="inline">'单'</code> 的概率直接跳到 <strong>99.0%</strong>，接着依次生成 <code class="inline">，罚款100元。</code> 直到遇到结束符 <code class="inline">&lt;EOS&gt;</code>。</p>
+        <p>由于单向注意力下，前面历史词的 Key 和 Value 不会因新词加入而改变，把它们存下来复用就是 <strong>KV Cache</strong>——本机 M1 Pro 实测连续生成 40 个 Token，开启 KV Cache 后耗时从 <strong>2534.4 ms（15.8 tok/s）</strong> 降到 <strong>964.7 ms（41.5 tok/s，提速 2.63×）</strong>，且输出内容<strong>一字不差</strong>。</p>
+      </section>
+
+      <!-- Section 6: Interactive 2 - Softmax Temperature -->
+      <section id="sim-temp" class="card">
+        <span class="section-tag" style="background:var(--teal-bg);color:var(--teal);">互动实验 ② · Softmax 温度调节</span>
+        <h2>6. 动手调温度 T：感受指数放大如何改写句子 B 的 Top-5 概率</h2>
+        <p>句子 B（<code class="inline">交警听完他的解释，立刻开了一张</code>）真实前 5 名 Logits 为 16.52 / 16.06 / 15.84 / 15.83 / 15.78（为什么后四名全是数字？因为新闻里常写“开了一张 100/200/300/500 元罚单”）。拖动温度 <code class="inline">T</code> 观察变化（按 Top-5 归一化）：</p>
+        <div class="interactive-box" style="border-color:#99f6e4;background:#fcfdfd;">
+          <div class="ctrl-row">
+            <span class="pill-val" id="m01-t-lbl" style="background:var(--teal-bg);color:var(--teal);">T = 1.00</span>
+            <input class="slider" id="m01-t-slider" type="range" min="0.1" max="2.5" step="0.05" value="1.0" style="accent-color:var(--teal);" />
+            <button class="btn-act ghost" data-t="0.2" type="button" style="border-color:var(--teal);color:var(--teal);">冷静 T=0.2</button>
+            <button class="btn-act ghost" data-t="1.0" type="button" style="border-color:var(--teal);color:var(--teal);">原味 T=1.0</button>
+            <button class="btn-act ghost" data-t="2.0" type="button" style="border-color:var(--teal);color:var(--teal);">放飞 T=2.0</button>
+          </div>
+          <div id="m01-t-bars"></div>
+        </div>
+      </section>
+
+      <!-- Section 7: Ledger & 2 Common Questions -->
+      <section id="ledger" class="card">
+        <span class="section-tag">Part 5 · 总账与常见误区</span>
+        <h2>7. 回头算两笔账（显存与 Weight Tying）+ 2 个常见疑问</h2>
+        <div class="grid-4">
+          <div class="metric"><strong>1.54B</strong><span>总独立参数量</span></div>
+          <div class="metric"><strong>2.90 GB</strong><span>FP16 实占显存 (×2B)</span></div>
+          <div class="metric"><strong>233.4M</strong><span>词表占比 15.1%</span></div>
+          <div class="metric"><strong>True</strong><span>进出口权重共享</span></div>
+        </div>
+        <ul class="clean">
+          <li><strong>显存速算公式</strong>：每个 <code class="inline">float16</code> 参数占 <strong>2 字节</strong>，<code class="inline">1.54 × 10⁹ × 2B ≈ 2.87 GiB</code>，加上少量运行时缓冲实测 <strong>2.90 GB</strong>。看任何 7B/70B 模型，乘以 2 字节即可心算 FP16 权重底线。</li>
+          <li><strong>权重共享（Weight Tying）</strong>：第 2 关查表 <code class="inline">embed_tokens</code> 和第 4 关打分 <code class="inline">lm_head</code> 尺寸完全一致（<code class="inline">151,936 × 1,536 = 233.4M</code>，占整模 15.1%）。小尺寸模型直接让两者共享同一块显存里的权重矩阵。</li>
+        </ul>
+        <div class="callout rose">
+          <strong>疑问 A：第 4 关只取第 9 个位置的向量去预测下一个词，那前面 8 个位置算了 28 层岂不是白算了？</strong><br/>
+          <strong>没有白算：</strong>① <strong>推理时</strong>，前面 8 个位置算出的 K、V 是末尾位置做 Attention 必须读取的上下文，并存入 KV Cache 给后续轮次复用；② <strong>训练时</strong>，一句话 9 个 Token 并行预测各自下一位，一次前向同时算 8 份 Loss。
+        </div>
+        <div class="callout green">
+          <strong>疑问 B：多轮对话聊了 20 轮，模型怎么还记得第 1 轮的话？它内部有记忆功能吗？</strong><br/>
+          <strong>没有，模型本身在推理时是完全无状态的。</strong>多轮对话是应用把第 1～20 轮全部历史记录拼成长上下文重新传给模型（配合 KV Cache 复用历史轮次计算）。一旦超过上下文窗口把开头截掉，模型就真的看不到第 1 轮内容了。
+        </div>
+      </section>
+
+      <!-- Section 8: Colab + Self Check Quiz -->
+      <section id="practice" class="card">
+        <span class="section-tag" style="background:var(--amber-bg);color:var(--amber);">Part 6 · 动手复现与 6 题自测</span>
+        <h2>8. 在 Colab 亲手跑一遍 + 检验是否真正掌握</h2>
+        <p>
+          本课完整实验已开源为统一 Notebook，支持在 Google Colab（免费 T4 GPU）或本地 JupyterLab（Apple MPS）直接运行，你可以随意修改对照句观察模型在哪一层开始分化：
+          <a href="https://colab.research.google.com/github/binlidaily/binlidaily.github.io/blob/master/notebooks/llm-mastery/lesson01_pipeline.ipynb" target="_blank" rel="noopener" style="color:#ea580c;font-weight:700;">☁️ 点此在 Colab 打开第 01 课 Notebook ↗</a>
+        </p>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:10px;background:var(--amber-bg);border:1px solid var(--amber-border);margin:14px 0;font-size:14px;color:#78350f;">
+          <span><strong>当前自测成绩：</strong><span id="m01-q-score">0 / 6</span></span>
+          <button class="btn-act ghost" id="m01-q-reset" type="button" style="border-color:#d97706;color:#b45309;">重新作答</button>
+        </div>
+        <div id="m01-q-root"></div>
+
+        <h3 style="margin-top:20px;">费曼自检（不看正文，试着用 60 秒讲清楚）</h3>
+        <details class="feynman">
+          <summary>1. 为什么同样结尾“，立刻开了一张”，刚查完表时两个“张”一模一样，走出 28 层却分叉出“处方”和“罚单”？</summary>
+          <div class="ans">① 静态 Embedding 查表不看语境，相同 ID 必然查出相同向量（差值 0.000000）；② 28 层中每层的 Attention 让“张”参考前文“医生/症状”或“交警/解释”，FFN 再结合预训练权重里的知识推进方向；③ 经过浅层整理 → 中层共性句式 → L25 语义定型 → L27–28 措辞调整，输出层点积自然分出胜负。</div>
+        </details>
+        <details class="feynman">
+          <summary>2. 既然模型本身无状态、没有内置记忆，多轮对话为什么看起来能记住前面的内容？</summary>
+          <div class="ans">外围应用会把历史全部轮次的问答拼成长上下文传给模型（工程上用 KV Cache 缓存历史 K/V 避免重算），Attention 在末尾位置直接回看前面轮次的内容；一旦超出上下文窗口被截断，模型便无法再看到被截掉的信息。</div>
+        </details>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+(function() {
+  const LAYERS = [
+    {"l":0,"cos":1.0,"ta":"张","tpa":100.0,"pcf":0.0,"tb":"张","tpb":100.0,"pfa":0.0,"pfk":0.0},
+    {"l":1,"cos":0.997,"ta":"ải","tpa":20.3,"pcf":0.01,"tb":"ải","tpb":15.3,"pfa":0.0,"pfk":0.0},
+    {"l":2,"cos":0.9953,"ta":"uro","tpa":58.5,"pcf":0.8,"tb":"uro","tpb":37.2,"pfa":0.0,"pfk":0.0},
+    {"l":3,"cos":0.9941,"ta":"uro","tpa":94.4,"pcf":0.05,"tb":"uro","tpb":92.2,"pfa":0.0,"pfk":0.0},
+    {"l":4,"cos":0.9924,"ta":"一张","tpa":14.7,"pcf":1.29,"tb":"一张","tpb":19.4,"pfa":0.0,"pfk":0.0},
+    {"l":5,"cos":0.9886,"ta":"处方","tpa":19.8,"pcf":19.76,"tb":"副本","tpb":18.4,"pfa":0.0,"pfk":0.0},
+    {"l":6,"cos":0.9648,"ta":"处方","tpa":36.6,"pcf":36.64,"tb":"记录","tpb":6.4,"pfa":0.0,"pfk":0.0},
+    {"l":7,"cos":0.9599,"ta":"处方","tpa":71.4,"pcf":71.44,"tb":"处方","tpb":77.8,"pfa":0.0,"pfk":0.0},
+    {"l":8,"cos":0.9441,"ta":"处方","tpa":63.4,"pcf":63.35,"tb":"写着","tpb":40.2,"pfa":0.01,"pfk":0.03},
+    {"l":9,"cos":0.9343,"ta":"写着","tpa":45.4,"pcf":5.21,"tb":"写着","tpb":64.9,"pfa":0.0,"pfk":0.0},
+    {"l":10,"cos":0.9377,"ta":"写着","tpa":21.9,"pcf":6.23,"tb":"写着","tpb":22.6,"pfa":0.0,"pfk":0.01},
+    {"l":11,"cos":0.9421,"ta":"写着","tpa":13.5,"pcf":1.83,"tb":"写着","tpb":12.6,"pfa":0.01,"pfk":0.02},
+    {"l":12,"cos":0.9353,"ta":"写着","tpa":55.8,"pcf":3.22,"tb":"写着","tpb":39.5,"pfa":0.01,"pfk":0.05},
+    {"l":13,"cos":0.9371,"ta":"写着","tpa":32.6,"pcf":18.02,"tb":"写着","tpb":51.4,"pfa":0.02,"pfk":0.19},
+    {"l":14,"cos":0.9291,"ta":"写着","tpa":66.4,"pcf":3.44,"tb":"写着","tpb":48.6,"pfa":0.02,"pfk":0.06},
+    {"l":15,"cos":0.9365,"ta":"写着","tpa":49.4,"pcf":3.69,"tb":"写着","tpb":32.7,"pfa":0.13,"pfk":0.03},
+    {"l":16,"cos":0.937,"ta":"写着","tpa":34.9,"pcf":5.57,"tb":"写着","tpb":65.2,"pfa":0.05,"pfk":0.04},
+    {"l":17,"cos":0.9399,"ta":"写着","tpa":45.3,"pcf":3.16,"tb":"写着","tpb":73.8,"pfa":0.03,"pfk":0.06},
+    {"l":18,"cos":0.9396,"ta":"写着","tpa":61.7,"pcf":4.65,"tb":"写着","tpb":68.9,"pfa":0.05,"pfk":0.19},
+    {"l":19,"cos":0.9444,"ta":"写着","tpa":58.8,"pcf":3.47,"tb":"写着","tpb":64.5,"pfa":0.09,"pfk":0.03},
+    {"l":20,"cos":0.9541,"ta":"写着","tpa":68.5,"pcf":0.9,"tb":"写着","tpb":66.2,"pfa":0.2,"pfk":0.35},
+    {"l":21,"cos":0.9409,"ta":"写着","tpa":45.7,"pcf":3.01,"tb":"写着","tpb":51.1,"pfa":0.12,"pfk":1.04},
+    {"l":22,"cos":0.9196,"ta":"处方","tpa":32.2,"pcf":32.21,"tb":"笔","tpb":13.7,"pfa":2.24,"pfk":2.59},
+    {"l":23,"cos":0.905,"ta":"处方","tpa":75.8,"pcf":75.8,"tb":"罚款","tpb":19.4,"pfa":9.66,"pfk":19.35},
+    {"l":24,"cos":0.8856,"ta":"处方","tpa":94.9,"pcf":94.85,"tb":"罚款","tpb":78.7,"pfa":3.33,"pfk":78.72},
+    {"l":25,"cos":0.8574,"ta":"处方","tpa":95.3,"pcf":95.27,"tb":"罚款","tpb":67.7,"pfa":23.75,"pfk":67.67},
+    {"l":26,"cos":0.8696,"ta":"处方","tpa":75.8,"pcf":75.83,"tb":"罚款","tpb":43.4,"pfa":31.54,"pfk":43.45},
+    {"l":27,"cos":0.8983,"ta":"处方","tpa":81.2,"pcf":81.19,"tb":"罚","tpb":36.3,"pfa":36.3,"pfk":8.42},
+    {"l":28,"cos":0.9191,"ta":"处方","tpa":49.1,"pcf":49.06,"tb":"罚","tpb":18.3,"pfa":18.27,"pfk":4.34}
+  ];
+
+  function noteFor(l) {
+    if (l === 0) return "【Embed 静态查表】像翻新华字典不看语境：两句末尾 '张' 向量完全一致（余弦相似度 1.0000）。";
+    if (l <= 4) return "【浅层 L01–L04】模型先把词向量转换到内部表示空间，到 L04 已合并理解出“一张”。";
+    if (l <= 8) return "【早中期 L05–L08】Attention 已读取到前文主体，句子 A 提前闪现“处方”，但表示尚未定型。";
+    if (l <= 21) return "【中层 L09–L21】两条线连续 13 层最高概率都给了 '写着'——中层在统一构建“一张［写着内容的］单据”句式。";
+    if (l <= 23) return "【开始分化 L22–L23】沉默 13 层后两条线明显分开：句子 A 拉起 '处方'，句子 B 浮现 '罚款' 与 '罚'。";
+    if (l <= 26) return "【语义定型 L24–L26（谷底 L25）】相似度降至最低 0.8574：医生线 '处方' 95.3%，交警线 '罚款' 78.7%。";
+    return "【终层措辞调整 L27–L28】因“开了一张罚款”不够自然，最后两层将交警线概率转向 '罚'（接 '单'）和数字金额。";
+  }
+
+  const svg = document.getElementById("m01-lens-svg");
+  const slider = document.getElementById("m01-layer-slider");
+
+  function drawLens(idx) {
+    const W = 860, H = 220, padL = 42, padR = 16, padT = 14, padB = 26;
+    const cw = W - padL - padR, ch = H - padT - padB;
+    const x = i => padL + (i / 28) * cw;
+    const y = pct => padT + ch - (pct / 100) * ch;
+    const pathOf = fn => LAYERS.map((d, i) => `${i===0?"M":"L"}${x(i).toFixed(1)},${y(fn(d)).toFixed(1)}`).join(" ");
+    let grid = "";
+    [0,25,50,75,100].forEach(v => {
+      const yy = y(v).toFixed(1);
+      grid += `<line x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}" stroke="#e2e8f0" stroke-dasharray="3,3"/>`;
+      grid += `<text x="${padL-8}" y="${Number(yy)+4}" text-anchor="end" font-size="11" fill="#64748b">${v}%</text>`;
+    });
+    [0,5,10,15,20,25,28].forEach(i => {
+      grid += `<text x="${x(i).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" fill="#64748b">${i===0?"Emb":"L"+i}</text>`;
+    });
+    const cx = x(idx).toFixed(1), cur = LAYERS[idx];
+    svg.innerHTML = `${grid}
+      <path d="${pathOf(d=>d.cos*100)}" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="5,3"/>
+      <path d="${pathOf(d=>d.pcf)}" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+      <path d="${pathOf(d=>d.pfk)}" fill="none" stroke="#f59e0b" stroke-width="2.2"/>
+      <path d="${pathOf(d=>d.pfa)}" fill="none" stroke="#e11d48" stroke-width="2.5"/>
+      <line x1="${cx}" y1="${padT}" x2="${cx}" y2="${H-padB}" stroke="#0f172a" stroke-width="1.5" stroke-dasharray="3,2"/>
+      <circle cx="${cx}" cy="${y(cur.cos*100).toFixed(1)}" r="4.5" fill="#7c3aed" stroke="#fff" stroke-width="1.5"/>
+      <circle cx="${cx}" cy="${y(cur.pcf).toFixed(1)}" r="4.8" fill="#2563eb" stroke="#fff" stroke-width="1.5"/>
+      <circle cx="${cx}" cy="${y(cur.pfk).toFixed(1)}" r="4.5" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/>
+      <circle cx="${cx}" cy="${y(cur.pfa).toFixed(1)}" r="4.8" fill="#e11d48" stroke="#fff" stroke-width="1.5"/>`;
+
+    document.getElementById("m01-layer-lbl").textContent = idx === 0 ? "Embed (L00)" : `Layer ${String(idx).padStart(2,"0")} / 28`;
+    document.getElementById("m01-cos").textContent = cur.cos.toFixed(4);
+    document.getElementById("m01-cos-s").textContent = idx === 25 ? "全程最低点，两条路线分叉最明显" : cur.cos > 0.99 ? "两句向量几乎一致" : "前文信息正在拉开夹角";
+    document.getElementById("m01-a").textContent = `'${cur.ta}' (${cur.tpa.toFixed(1)}%)`;
+    document.getElementById("m01-a-s").textContent = `'处方' 概率：${cur.pcf.toFixed(2)}%`;
+    document.getElementById("m01-b").textContent = `'${cur.tb}' (${cur.tpb.toFixed(1)}%)`;
+    document.getElementById("m01-b-s").textContent = `'罚款' ${cur.pfk.toFixed(2)}% · '罚' ${cur.pfa.toFixed(2)}%`;
+    document.getElementById("m01-note").textContent = noteFor(idx);
+  }
+  slider.addEventListener("input", () => drawLens(Number(slider.value)));
+  document.getElementById("m01-l25").addEventListener("click", () => { slider.value = 25; drawLens(25); });
+  let timer = null;
+  const playBtn = document.getElementById("m01-play");
+  playBtn.addEventListener("click", () => {
+    if (timer) { clearInterval(timer); timer = null; playBtn.textContent = "▶ 自动播放演化"; return; }
+    if (Number(slider.value) >= 28) slider.value = 0;
+    playBtn.textContent = "⏸ 暂停";
+    timer = setInterval(() => {
+      const n = Number(slider.value) + 1;
+      if (n > 28) { clearInterval(timer); timer = null; playBtn.textContent = "▶ 重新播放"; return; }
+      slider.value = n; drawLens(n);
+    }, 420);
+  });
+  drawLens(0);
+
+  // Softmax Temperature
+  const TOP5 = [{tok:"'罚'",z:16.52},{tok:"'1'",z:16.06},{tok:"'3'",z:15.84},{tok:"'5'",z:15.83},{tok:"'2'",z:15.78}];
+  const tSlider = document.getElementById("m01-t-slider");
+  function drawTemp(T) {
+    document.getElementById("m01-t-lbl").textContent = `T = ${T.toFixed(2)}`;
+    const sc = TOP5.map(x => x.z / T), mx = Math.max(...sc);
+    const ex = sc.map(v => Math.exp(v - mx)), sm = ex.reduce((a,b) => a+b, 0);
+    document.getElementById("m01-t-bars").innerHTML = TOP5.map((it, i) => {
+      const p = ex[i] / sm * 100;
+      return `<div class="bar-row"><strong>${it.tok}</strong><span class="mono" style="font-size:12px;color:var(--text-light);">z=${it.z.toFixed(2)}</span><div class="bar-track"><div class="bar-fill ${i===0?"top":""}" style="width:${p.toFixed(1)}%"></div></div><span class="mono" style="font-weight:700;text-align:right;">${p.toFixed(1)}%</span></div>`;
+    }).join("");
+  }
+  tSlider.addEventListener("input", () => drawTemp(Number(tSlider.value)));
+  document.querySelectorAll("#llm-m01 [data-t]").forEach(b => b.addEventListener("click", () => { const t = Number(b.dataset.t); tSlider.value = t; drawTemp(t); }));
+  drawTemp(1.0);
+
+  // Quiz
+  const QUIZ = [
+    { q: "1. 一个 7B（70 亿）独立参数的模型用 FP16 加载推理，仅模型权重本身大约占多少显存？", opts: ["约 3.5 GB", "约 7 GB", "约 14 GB", "约 28 GB"], ans: 2, exp: "FP16 每个参数占 2 字节，7×10⁹ × 2B = 14 GB（约 13.0 GiB）。" },
+    { q: "2. 刚经过第 2 关（Embedding 静态查表）时，两句末尾 '张' 的向量差值严格为 0.000000，原因是？", opts: ["float16 精度截断成了 0", "Embedding 只是按 Token ID 查行的静态字典，尚未发生上下文交互", "词表撞号", "因果掩码屏蔽了前面的词"], ans: 1, exp: "静态 Embedding 逐词独立查表，相同 ID 永远查出同一行向量，直到进入 Transformer 才会融合前文。" },
+    { q: "3. Qwen2.5-1.5B 开启了 Weight Tying（权重共享），具体指哪两部分共享同一张矩阵？", opts: ["28 层 Transformer 共享权重", "Attention 与 FFN 共享", "输入查表 embed_tokens 与输出打分 lm_head 共享", "Q 与 K 共享"], ans: 2, exp: "两者尺寸同为 [151936, 1536]（233.4M 参数），共享直接省下 15.1% 参数量。" },
+    { q: "4. 候选词 A 的 Logit 为 16.62，候选词 B 为 15.24（相差 1.38）。在 T=1.0 的 Softmax 下，A 的概率大约是 B 的几倍？", opts: ["约 1.09 倍", "约 1.38 倍", "约 4 倍（e^1.38 ≈ 3.98）", "无法比较"], ans: 2, exp: "Softmax 任意两项概率比 P(A)/P(B) = exp(z_A - z_B)，分母抵消，e^1.38 ≈ 3.98 倍。" },
+    { q: "5. 一句 9 个 Token 进入模型，前面 8 个位置算了 28 层有没有白算？", opts: ["推理和训练都白算了", "推理时提供上下文并存入 KV Cache 复用；训练时每个位置同时并行预测下一位算 8 份 Loss", "只在训练时有用", "前 8 位只算第 1 层"], ans: 1, exp: "推理时历史位置是上下文来源且可缓存复用；训练时靠因果掩码实现多位置并行监督。" },
+    { q: "6. 在 Apple MPS 或 CUDA 上测模型耗时，为什么计时前必须调用 synchronize()？", opts: ["清空显存", "开启混合精度", "GPU 算子异步提交，不同步测到的只是 CPU 派发耗时而非 GPU 真正算完的时间", "否则输出会算错"], ans: 2, exp: "CPU 把计算队列提交给 GPU 后立即返回，必须 synchronize 等 GPU 执行完才能得到真实耗时。" }
+  ];
+  const qRoot = document.getElementById("m01-q-root");
+  let qState = {};
+  function renderQuiz() {
+    qRoot.innerHTML = QUIZ.map((it, qi) => {
+      const pk = qState[qi];
+      const opts = it.opts.map((o, oi) => {
+        let c = "opt-btn";
+        if (pk !== undefined) { if (oi === it.ans) c += " correct"; else if (oi === pk) c += " wrong"; }
+        return `<button class="${c}" data-q="${qi}" data-o="${oi}" ${pk !== undefined ? "disabled" : ""} type="button">${String.fromCharCode(65+oi)}. ${o}</button>`;
+      }).join("");
+      return `<div class="quiz-item"><div class="quiz-q">${it.q}</div><div class="quiz-opts">${opts}</div><div class="quiz-exp ${pk !== undefined ? "show" : ""}"><strong>${pk === it.ans ? "✅ 正确！" : "❌ 再看下解析："}</strong>${it.exp}</div></div>`;
+    }).join("");
+    const ok = Object.entries(qState).filter(([qi, oi]) => QUIZ[qi].ans === oi).length;
+    document.getElementById("m01-q-score").textContent = `${ok} / ${QUIZ.length}`;
+  }
+  qRoot.addEventListener("click", e => {
+    const b = e.target.closest(".opt-btn");
+    if (!b || b.disabled) return;
+    qState[Number(b.dataset.q)] = Number(b.dataset.o);
+    renderQuiz();
+  });
+  document.getElementById("m01-q-reset").addEventListener("click", () => { qState = {}; renderQuiz(); });
+  renderQuiz();
+})();
+</script>

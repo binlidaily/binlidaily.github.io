@@ -313,7 +313,7 @@ permalink: /llm-mastery-course/
   <div class="lm-stats">
     <div class="lm-stat"><strong>8</strong><span>大递进模块</span></div>
     <div class="lm-stat"><strong>41</strong><span>节深度拆解课</span></div>
-    <div class="lm-stat"><strong>01</strong><span>当前精学中</span></div>
+    <div class="lm-stat"><strong>1 / 41</strong><span>已发布（含交互与视频）</span></div>
     <div class="lm-stat"><strong>Qwen</strong><span>全流程真跑实测</span></div>
   </div>
 
@@ -346,7 +346,7 @@ permalink: /llm-mastery-course/
       id: "m1", no: "M01", title: "入口、表征与范式：一句话怎么变成概率？",
       desc: "承接 Karpathy 基础，切入 Qwen2.5 真实词表、Weight Tying、上下文表征分叉与解码器架构动机。",
       lessons: [
-        { no: "01", state: "current", tag: "正在精学", title: "一句话进大模型，到底经历了哪几关？（全透明 X 光透视）", hook: "末尾 6 字完全相同，改了开头职业为何从“处方”秒切到“罚单”？揭秘 Weight Tying 共享 15.1% 参数与 28 层 Logit Lens 脑内演化。", ex: "医生/交警开单对照 · Qwen2.5-1.5B 全链路实跑", nb: "notebooks/llm-mastery/lesson01_pipeline.ipynb" },
+        { no: "01", state: "published", href: "/llm-mastery-01-pipeline/", tag: "已上线 · 含视频", title: "一句话进大模型，到底经历了哪几关？（全透明 X 光透视）", hook: "末尾 6 字完全相同，改了开头职业为何从“处方”秒切到“罚单”？揭秘 Weight Tying 共享 15.1% 参数与 28 层 Logit Lens 脑内演化。", ex: "医生/交警开单对照 · Qwen2.5-1.5B 全链路实跑", nb: "notebooks/llm-mastery/lesson01_pipeline.ipynb" },
         { no: "02", state: "planned", tag: "Fast-Track", title: "生产级 Tokenizer 深坑：数字切分、大词表代价与 Token Healing", hook: "跳过基础 BPE，直击工业暗坑：为什么“了一”合一块、“100”拆三位？对比不同主流分词器压缩率与边界粘连。", ex: "数字/中文/代码缩进切分对比（Qwen2.5 vs tiktoken）" },
         { no: "03", state: "planned", tag: "Fast-Track", title: "静态 Embedding vs 上下文表征、Tied Weights 与“预测即压缩”", hook: "为何现代 Decoder 第 0 层词向量做不好词类比？追踪 L0→L14→L27 多义词分叉，核算交叉熵、PPL 与 BPB。", ex: "「发烧」跨语境向量分叉 · 逐词 BPB 压缩账" },
         { no: "04", state: "planned", tag: "前置动机", title: "架构之争：当年 8 项输给 BERT，为什么 Decoder-only 一统天下？", hook: "Encoder / Enc-Dec / Prefix-LM / Decoder 四强对决：为何生成归纯解码器，而检索与重排仍离不开双向 Encoder？", ex: "Causal vs Prefix-LM 掩码与多轮缓存复用实测" }
@@ -460,19 +460,21 @@ permalink: /llm-mastery-course/
       list.forEach(l => {
         const card = document.createElement("div");
         card.className = "lm-card " + (l.state === "current" ? "is-current" : l.state === "published" ? "is-published" : "is-planned");
-        const statusText = l.state === "current" ? "正在精学 · 已完成本机实跑（整理博客与视频中）" : l.state === "published" ? "已发布 · 交互笔记与视频" : "规划就绪 · 待开启";
-        const nbHtml = l.nb ? `
+        const statusText = l.state === "current" ? "正在精学 · 已完成本机实跑（整理博客与视频中）" : l.state === "published" ? "已发布 · 交互笔记、Colab 与 1080p 讲解视频" : "规划就绪 · 待开启";
+        const titleHtml = l.href ? `<a href="${l.href}" style="color:inherit;text-decoration:none;">${l.title} →</a>` : l.title;
+        const nbHtml = (l.nb || l.href) ? `
           <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:9px;">
-            <a href="https://colab.research.google.com/github/binlidaily/binlidaily.github.io/blob/master/${l.nb}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#fff7ed;border:1px solid #fdba74;color:#c2410c;font-size:11.5px;font-weight:700;text-decoration:none;">☁️ Open in Colab</a>
-            <a href="https://github.com/binlidaily/binlidaily.github.io/blob/master/${l.nb}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:11.5px;font-weight:700;text-decoration:none;">📓 Notebook 源码</a>
+            ${l.href ? `<a href="${l.href}" style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#eff6ff;border:1px solid #93c5fd;color:#1d4ed8;font-size:11.5px;font-weight:700;text-decoration:none;">📖 阅读交互笔记与视频</a>` : ""}
+            ${l.nb ? `<a href="https://colab.research.google.com/github/binlidaily/binlidaily.github.io/blob/master/${l.nb}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#fff7ed;border:1px solid #fdba74;color:#c2410c;font-size:11.5px;font-weight:700;text-decoration:none;">☁️ Open in Colab</a>` : ""}
+            ${l.nb ? `<a href="https://github.com/binlidaily/binlidaily.github.io/blob/master/${l.nb}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:11.5px;font-weight:700;text-decoration:none;">📓 Notebook 源码</a>` : ""}
           </div>` : "";
         card.innerHTML = `
           <div>
             <div class="lm-card-top">
               <span class="lm-no">LESSON ${l.no}</span>
-              <span class="lm-tag ${l.state === "current" ? "is-live" : ""}">${l.tag}</span>
+              <span class="lm-tag ${(l.state === "current" || l.state === "published") ? "is-live" : ""}">${l.tag}</span>
             </div>
-            <h4>${l.title}</h4>
+            <h4>${titleHtml}</h4>
             <p>${l.hook}</p>
           </div>
           <div>
