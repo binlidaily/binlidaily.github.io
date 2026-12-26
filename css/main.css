@@ -72,6 +72,30 @@ button { font: inherit; }
 .blog-post p.has-manual-indent { text-indent: 0; }
 .blog-post blockquote { margin: 2em 0; padding: 8px 0 8px 24px; color: var(--muted); border-left: 2px solid var(--accent); }
 .blog-post code { padding: .15em .35em; background: #ebe7df; border-radius: 3px; font-size: .88em; }
+.blog-post .hero code,
+.blog-post .lm-hero code,
+.blog-post .hero-box code,
+.blog-post .formula code,
+.blog-post .formula-box code,
+.lm-hero code,
+:root[data-theme="dark"] .blog-post .hero code,
+:root[data-theme="dark"] .blog-post .lm-hero code,
+:root[data-theme="dark"] .blog-post .hero-box code,
+:root[data-theme="dark"] .blog-post .formula code,
+:root[data-theme="dark"] .blog-post .formula-box code,
+:root[data-theme="dark"] .lm-hero code {
+  padding: .12em .44em;
+  background: rgba(15, 23, 42, 0.42);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 5px;
+  font-weight: 600;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.blog-post .hero strong,
+.blog-post .lm-hero strong,
+.lm-hero strong { color: #ffffff; }
 .blog-post pre { overflow-x: auto; padding: 22px; background: #252521; border-radius: 5px; color: #f3f0e9; font-size: 14px; line-height: 1.65; }
 .blog-post pre code { padding: 0; background: transparent; }
 .blog-post table { width: 100%; display: block; overflow-x: auto; border-collapse: collapse; font-family: var(--sans); font-size: 14px; }
