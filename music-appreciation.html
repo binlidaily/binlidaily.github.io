@@ -522,8 +522,15 @@ permalink: /music-appreciation/
   </section>
 
   <!-- More Music Essays -->
-  {% assign other_music_posts = site.posts | where_exp: "p", "p.path contains '_posts/music/' and p.url != '/music/bach-art-of-fugue/'" %}
-  {% if other_music_posts.size > 0 %}
+  {% assign has_other_music = false %}
+  {% for post in site.posts %}
+    {% if post.path contains '_posts/music/' %}
+      {% unless post.url == '/music/bach-art-of-fugue/' %}
+        {% assign has_other_music = true %}
+      {% endunless %}
+    {% endif %}
+  {% endfor %}
+  {% if has_other_music %}
   <section class="ma-section">
     <div class="ma-section-head">
       <span class="ma-section-no is-essays">♪</span>
@@ -534,7 +541,9 @@ permalink: /music-appreciation/
     </div>
 
     <div class="ma-essay-grid">
-      {% for post in other_music_posts %}
+      {% for post in site.posts %}
+        {% if post.path contains '_posts/music/' %}
+          {% unless post.url == '/music/bach-art-of-fugue/' %}
       <a class="ma-essay-card" href="{{ post.url | relative_url }}">
         <div>
           <div class="ma-essay-meta">
@@ -546,6 +555,8 @@ permalink: /music-appreciation/
         </div>
         <span class="ma-essay-link">阅读随笔 →</span>
       </a>
+          {% endunless %}
+        {% endif %}
       {% endfor %}
     </div>
   </section>
