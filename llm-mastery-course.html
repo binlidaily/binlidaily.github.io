@@ -356,7 +356,7 @@ permalink: /llm-mastery-course/
       id: "m2", no: "M02", title: "现代 Transformer 心脏与开源源码对齐",
       desc: "按“卡在哪 → 怎么改”拆透现代解码器每个零件，并亲手拼出极简版开源模型源码与官方权重逐位对齐。",
       lessons: [
-        { no: "05", state: "planned", tag: "核心机制", title: "自注意力 QKV 与现代架构细节：读到“他”时，模型如何精准锁定主角？", hook: "Winograd 歧义句一词之差指代反转；拆解 QKV 分工与主流模型为何对 QKV Bias 做出不同取舍。", ex: "保安/小偷指代热图 · Qwen2.5 eager 注意力提取" },
+        { no: "05", state: "current", tag: "正在精学 · 含Colab", title: "自注意力 QKV 与现代架构细节：读到“他”时，模型如何精准锁定主角？", hook: "Winograd 歧义句一词之差指代反转；拆解 QKV 分工、√d_k 缩放与 Qwen2.5 仅占 0.0037% 却一碰即崩的 QKV Bias。", ex: "保安/小偷指代热图 · H@Hᵀ 自恋锁死 · QKV Bias 消融实跑", nb: "notebooks/llm-mastery/lesson05_qkv_attention.ipynb" },
         { no: "06", state: "planned", tag: "深度进阶", title: "多头分工、因果掩码、Induction Heads 与 Attention Sink", hook: "1536→12×128 拆头到底增不增加计算量？揭秘复制头与开头无意义 Token 吸走海量注意力的真相。", ex: "12 头自动分工观测 · 复制头与 Attention Sink 实测" },
         { no: "07", state: "planned", tag: "核心数学", title: "位置编码进化史：RoPE 表盘夹角与 rope_theta = 1,000,000 的秘密", hook: "靠复数旋转让内积只取决于相对距离 n−m；精读 Qwen2RotaryEmbedding 并对比 10k vs 1M 衰减曲线。", ex: "时钟双针夹角类比 · RoPE 平移恒等式验证" },
         { no: "08", state: "planned", tag: "知识机制", title: "FFN 与 SwiGLU：知识藏在注意力里，还是藏在门控神经元里？", hook: "顺着 ReLU → GELU → SwiGLU 拆解双路门控；用 Hook 置零 FFN vs Attn 亲眼看事实知识崩塌。", ex: "《红楼梦》作者微创切除实验 · SwiGLU 门控剖析" },
