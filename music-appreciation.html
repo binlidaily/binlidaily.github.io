@@ -209,7 +209,13 @@ permalink: /music-appreciation/
   line-height: 1.65;
 }
 
-/* Featured No.01 Card */
+/* Featured Cards */
+#music-appreciation-hub .ma-featured-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
 #music-appreciation-hub .ma-featured {
   display: flex;
   flex-direction: column;
@@ -222,9 +228,25 @@ permalink: /music-appreciation/
   transition: transform .18s ease, box-shadow .18s ease;
 }
 
+#music-appreciation-hub .ma-featured.is-moon {
+  border-color: var(--ma-blue);
+}
+
 #music-appreciation-hub .ma-featured:hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 30px rgba(155, 79, 54, .14);
+}
+
+#music-appreciation-hub .ma-featured.is-moon:hover {
+  box-shadow: 0 12px 30px rgba(29, 78, 216, .14);
+}
+
+#music-appreciation-hub .ma-no-badge.is-moon {
+  color: var(--ma-blue);
+}
+
+#music-appreciation-hub .ma-cta.is-moon {
+  background: var(--ma-blue);
 }
 
 #music-appreciation-hub .ma-card-top {
@@ -469,12 +491,19 @@ permalink: /music-appreciation/
   </section>
 
   <div class="ma-stats">
-    <div class="ma-stat"><strong>No.01</strong><span>专题精讲已发布</span></div>
-    <div class="ma-stat"><strong>4 张图解</strong><span>首篇内联结构示意图</span></div>
+    <div class="ma-stat"><strong>No.01 – 02</strong><span>专题精讲已发布</span></div>
+    <div class="ma-stat"><strong>8 张图解</strong><span>定制内联矢量示意图</span></div>
     <div class="ma-stat"><strong>0 乐理门槛</strong><span>配时间轴即点即听</span></div>
   </div>
 
-  <!-- Featured No.01 -->
+  <!-- Featured Curated Guides -->
+  {% assign clair_url = '/2025-08-23-%E6%9C%88%E5%85%89-%E9%9F%B3%E4%B9%90%E4%B8%AD%E7%9A%84%E5%8D%B0%E8%B1%A1%E6%B4%BE%E6%9C%A6%E8%83%A7%E6%84%8F%E5%A2%83/' %}
+  {% for post in site.posts %}
+    {% if post.path contains '_posts/music/2025-08-23-' %}
+      {% assign clair_url = post.url %}
+    {% endif %}
+  {% endfor %}
+
   <section class="ma-section">
     <div class="ma-section-head">
       <span class="ma-section-no">01</span>
@@ -484,41 +513,79 @@ permalink: /music-appreciation/
       </div>
     </div>
 
-    <article class="ma-featured">
-      <div class="ma-card-top">
-        <span class="ma-no-badge">No.01 · 专题第 1 首精讲 · 巴洛克 / 对位巅峰</span>
-        <span class="ma-live-tag">已发布 · 图文精讲</span>
-      </div>
+    <div class="ma-featured-stack">
+      <article class="ma-featured">
+        <div class="ma-card-top">
+          <span class="ma-no-badge">No.01 · 专题第 1 首精讲 · 巴洛克 / 对位巅峰</span>
+          <span class="ma-live-tag">已发布 · 图文精讲</span>
+        </div>
 
-      <h4 class="ma-featured-title">
-        <a href="{{ '/music/bach-art-of-fugue/' | relative_url }}">巴赫真的是外星人？《赋格的艺术》究竟有多伟大？</a>
-      </h4>
+        <h4 class="ma-featured-title">
+          <a href="{{ '/music/bach-art-of-fugue/' | relative_url }}">巴赫真的是外星人？《赋格的艺术》究竟有多伟大？</a>
+        </h4>
 
-      <p class="ma-featured-desc">
-        连最权威的巴赫大师席夫都等到 70 岁才敢攀登的“音乐圣母峰”。结合「音樂家的無聊人生 Musecow」36 分钟深度讲解，从一球没加配料的“香草冰淇淋”出发，层层揭开巴赫临终遗嘱中的六大外星级对位花样、AI 无法替代的人性情怀，以及第 239 小节戛然而止的 B-A-C-H 悬空留白。
-      </p>
+        <p class="ma-featured-desc">
+          连最权威的巴赫大师席夫都等到 70 岁才敢攀登的“音乐圣母峰”。结合「音樂家的無聊人生 Musecow」36 分钟深度讲解，从一球没加配料的“香草冰淇淋”出发，层层揭开巴赫临终遗嘱中的六大外星级对位花样、AI 无法替代的人性情怀，以及第 239 小节戛然而止的 B-A-C-H 悬空留白。
+        </p>
 
-      <div class="ma-tags">
-        <span class="ma-tag">巴赫 BWV 1080</span>
-        <span class="ma-tag">六大对位花样</span>
-        <span class="ma-tag">镜像赋格 &amp; 反向增值卡农</span>
-        <span class="ma-tag">第 8 &amp; 11 首三重赋格</span>
-        <span class="ma-tag">B-A-C-H 签名</span>
-        <span class="ma-tag">36 分钟时间轴速查</span>
-      </div>
+        <div class="ma-tags">
+          <span class="ma-tag">巴赫 BWV 1080</span>
+          <span class="ma-tag">六大对位花样</span>
+          <span class="ma-tag">镜像赋格 &amp; 反向增值卡农</span>
+          <span class="ma-tag">第 8 &amp; 11 首三重赋格</span>
+          <span class="ma-tag">B-A-C-H 签名</span>
+          <span class="ma-tag">36 分钟时间轴速查</span>
+        </div>
 
-      <div class="ma-diagrams">
-        <div class="ma-diagram-item"><strong>图 1 · 全套 20 首通关升级路线图</strong>：从单纯赋格一路升级到未完成四重赋格。</div>
-        <div class="ma-diagram-item"><strong>图 2 · 镜像赋格 &amp; 反向增值卡农</strong>：整谱上下翻转、屋顶当成地基依然稳固。</div>
-        <div class="ma-diagram-item"><strong>图 3 · 双生三重赋格结构对照</strong>：第 8 首与第 11 首的“三主题集结式”高潮。</div>
-        <div class="ma-diagram-item"><strong>图 4 · B-A-C-H 签名与第 239 小节留白</strong>：未拼上的第 4 块拼图与历史遗憾。</div>
-      </div>
+        <div class="ma-diagrams">
+          <div class="ma-diagram-item"><strong>图 1 · 全套 20 首通关升级路线图</strong>：从单纯赋格一路升级到未完成四重赋格。</div>
+          <div class="ma-diagram-item"><strong>图 2 · 镜像赋格 &amp; 反向增值卡农</strong>：整谱上下翻转、屋顶当成地基依然稳固。</div>
+          <div class="ma-diagram-item"><strong>图 3 · 双生三重赋格结构对照</strong>：第 8 首与第 11 首的“三主题集结式”高潮。</div>
+          <div class="ma-diagram-item"><strong>图 4 · B-A-C-H 签名与第 239 小节留白</strong>：未拼上的第 4 块拼图与历史遗憾。</div>
+        </div>
 
-      <div class="ma-featured-foot">
-        <span class="ma-meta-text">作者：思成言 · 发布于 2026-12-26 · 含 4 张定制 SVG 图解与聆听清单</span>
-        <a class="ma-cta" href="{{ '/music/bach-art-of-fugue/' | relative_url }}">阅读 No.01 精讲 →</a>
-      </div>
-    </article>
+        <div class="ma-featured-foot">
+          <span class="ma-meta-text">作者：思成言 · 发布于 2026-12-26 · 含 4 张定制 SVG 图解与聆听清单</span>
+          <a class="ma-cta" href="{{ '/music/bach-art-of-fugue/' | relative_url }}">阅读 No.01 精讲 →</a>
+        </div>
+      </article>
+
+      <article class="ma-featured is-moon">
+        <div class="ma-card-top">
+          <span class="ma-no-badge is-moon">No.02 · 专题第 2 首精讲 · 印象派 / 色彩与光影</span>
+          <span class="ma-live-tag">深度重制 · 图文精讲</span>
+        </div>
+
+        <h4 class="ma-featured-title">
+          <a href="{{ clair_url | relative_url }}">月光：音乐中的印象派朦胧意境</a>
+        </h4>
+
+        <p class="ma-featured-desc">
+          为什么几乎人人都爱德彪西《月光》，却极少有人听懂它为何如此高级？结合「音樂家的無聊人生 Musecow」25 分钟深度拆解，完整揭开法式克制美学、前 4 小节抽走低音的“无脚幽灵”悬浮感、第 2 小节还原 La 的一瞬刺痛、半踏板留低音的钢琴物理学，以及风吹薄纱窗帘般的中段水波和声。
+        </p>
+
+        <div class="ma-tags">
+          <span class="ma-tag">德彪西 L. 75 No. 3</span>
+          <span class="ma-tag">9/8 拍弱起悬浮</span>
+          <span class="ma-tag">还原 La 减七和弦</span>
+          <span class="ma-tag">半踏板物理学</span>
+          <span class="ma-tag">风吹薄纱水波</span>
+          <span class="ma-tag">含原曲播放器 &amp; 4 大名版</span>
+        </div>
+
+        <div class="ma-diagrams">
+          <div class="ma-diagram-item"><strong>图 1 · 三段体情绪光影与低音海拔图</strong>：悬浮 → 落地 → 登山再失低音 → 渐隐归静。</div>
+          <div class="ma-diagram-item"><strong>图 2 · 开篇两小节高对比度乐谱解剖</strong>：9/8 拍空首拍、无低音留空与还原 La 变色。</div>
+          <div class="ma-diagram-item"><strong>图 3 · 踏板化学反应 &amp; 粗细琴弦原理</strong>：延迟慢换暧昧区 + 制音器轻触留住低音错觉。</div>
+          <div class="ma-diagram-item"><strong>图 4 · 印象派三层声部色彩透视图</strong>：亮片星光旋律 × 薄纱窗帘琶音 × 踏板空间共鸣。</div>
+        </div>
+
+        <div class="ma-featured-foot">
+          <span class="ma-meta-text">作者：思成言 · 重制升级自 2025-08-23 原篇 · 含 4 张定制 SVG 图解与双轨速查</span>
+          <a class="ma-cta is-moon" href="{{ clair_url | relative_url }}">阅读 No.02 精讲 →</a>
+        </div>
+      </article>
+    </div>
   </section>
 
   <!-- More Music Essays -->
@@ -526,7 +593,9 @@ permalink: /music-appreciation/
   {% for post in site.posts %}
     {% if post.path contains '_posts/music/' %}
       {% unless post.url == '/music/bach-art-of-fugue/' %}
-        {% assign has_other_music = true %}
+        {% unless post.path contains '_posts/music/2025-08-23-' %}
+          {% assign has_other_music = true %}
+        {% endunless %}
       {% endunless %}
     {% endif %}
   {% endfor %}
@@ -536,7 +605,7 @@ permalink: /music-appreciation/
       <span class="ma-section-no is-essays">♪</span>
       <div>
         <h3>更多音乐随笔</h3>
-        <p>上方《赋格的艺术》为本「音乐鉴赏」专题第 1 首系统精讲；这里同时收录本站此前写下的音乐聆听随笔。</p>
+        <p>上方为本「音乐鉴赏」专题系统精讲曲目；这里同时收录本站写下的其他音乐聆听随笔。</p>
       </div>
     </div>
 
@@ -544,6 +613,7 @@ permalink: /music-appreciation/
       {% for post in site.posts %}
         {% if post.path contains '_posts/music/' %}
           {% unless post.url == '/music/bach-art-of-fugue/' %}
+            {% unless post.path contains '_posts/music/2025-08-23-' %}
       <a class="ma-essay-card" href="{{ post.url | relative_url }}">
         <div>
           <div class="ma-essay-meta">
@@ -555,6 +625,7 @@ permalink: /music-appreciation/
         </div>
         <span class="ma-essay-link">阅读随笔 →</span>
       </a>
+            {% endunless %}
           {% endunless %}
         {% endif %}
       {% endfor %}
