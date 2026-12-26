@@ -1,0 +1,557 @@
+---
+layout: page
+title: 音乐鉴赏
+subtitle: 面向零乐理听众的古典乐深度赏析 · 联觉体验、结构地图与动机拆解
+permalink: /music-appreciation/
+---
+
+<style>
+.content-shell:has(#music-appreciation-hub) {
+  width: min(980px, calc(100% - 48px));
+}
+
+#music-appreciation-hub {
+  --ma-surface: var(--surface, #fbfaf7);
+  --ma-soft: #f0ebe2;
+  --ma-border: var(--line, #ddd7cc);
+  --ma-text: var(--ink, #24231f);
+  --ma-muted: #5d5a52;
+  --ma-accent: var(--accent, #9b4f36);
+  --ma-accent-soft: var(--accent-soft, #eadbd2);
+  --ma-amber: #b45309;
+  --ma-amber-bg: #fef3c7;
+  --ma-teal: #0f766e;
+  --ma-teal-bg: #e6f4f1;
+  --ma-blue: #1d4ed8;
+  --ma-blue-bg: #eff6ff;
+  --ma-purple: #6d28d9;
+  --ma-purple-bg: #f5f3ff;
+  --ma-shadow: 0 6px 24px rgba(36, 35, 31, .06);
+  --ma-sans: var(--sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif);
+  --ma-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  max-width: 960px;
+  margin: 0 auto;
+  color: var(--ma-text);
+  font-family: var(--ma-sans);
+}
+
+:root[data-theme="dark"] #music-appreciation-hub {
+  --ma-surface: var(--surface, #22252b);
+  --ma-soft: #2a2e36;
+  --ma-border: #3d4148;
+  --ma-text: #ebe7df;
+  --ma-muted: #b0aca4;
+  --ma-accent: #e5a084;
+  --ma-accent-soft: #46332d;
+  --ma-amber: #fbbf24;
+  --ma-amber-bg: rgba(251, 191, 36, .14);
+  --ma-teal: #2dd4bf;
+  --ma-teal-bg: rgba(45, 212, 191, .14);
+  --ma-blue: #60a5fa;
+  --ma-blue-bg: rgba(96, 165, 250, .14);
+  --ma-purple: #a78bfa;
+  --ma-purple-bg: rgba(167, 139, 250, .14);
+  --ma-shadow: 0 8px 28px rgba(0, 0, 0, .28);
+}
+
+#music-appreciation-hub *,
+#music-appreciation-hub *::before,
+#music-appreciation-hub *::after {
+  box-sizing: border-box;
+}
+
+#music-appreciation-hub p {
+  text-indent: 0;
+}
+
+/* Hero Banner */
+#music-appreciation-hub .ma-hero {
+  background: linear-gradient(135deg, #1b1613 0%, #312119 54%, #6a3622 100%);
+  color: #faf6ef;
+  border-radius: 18px;
+  padding: 32px 34px;
+  margin-bottom: 22px;
+  box-shadow: 0 14px 34px rgba(27, 22, 19, .18);
+  border: 1px solid rgba(255, 232, 206, .14);
+}
+
+#music-appreciation-hub .ma-hero-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(245, 199, 126, .16);
+  border: 1px solid rgba(245, 199, 126, .38);
+  color: #fde6ba;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  margin-bottom: 12px;
+}
+
+#music-appreciation-hub .ma-hero h2 {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  font-family: var(--display, var(--ma-sans));
+  font-size: 27px;
+  font-weight: 500;
+  color: #fffaf2;
+  line-height: 1.35;
+}
+
+#music-appreciation-hub .ma-hero p {
+  margin: 0;
+  color: #e6dacb;
+  font-size: 15px;
+  line-height: 1.82;
+}
+
+#music-appreciation-hub .ma-pillars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+#music-appreciation-hub .ma-pillar {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 250, 242, .1);
+  border: 1px solid rgba(255, 250, 242, .2);
+  color: #f8efe2;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* Stats Strip */
+#music-appreciation-hub .ma-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 0 0 34px;
+}
+
+#music-appreciation-hub .ma-stat {
+  padding: 18px 14px;
+  text-align: center;
+  border: 1px solid var(--ma-border);
+  border-radius: 14px;
+  background: var(--ma-surface);
+  box-shadow: var(--ma-shadow);
+}
+
+#music-appreciation-hub .ma-stat strong {
+  display: block;
+  font-family: var(--ma-mono);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ma-accent);
+}
+
+#music-appreciation-hub .ma-stat span {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--ma-muted);
+}
+
+/* Section Headers */
+#music-appreciation-hub .ma-section {
+  margin: 38px 0;
+}
+
+#music-appreciation-hub .ma-section-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ma-border);
+}
+
+#music-appreciation-hub .ma-section-no {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #9b4f36, #6a3622);
+  color: #fff;
+  font-family: var(--ma-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+#music-appreciation-hub .ma-section-no.is-essays {
+  background: linear-gradient(135deg, #2f6b69, #1f4d4b);
+}
+
+#music-appreciation-hub .ma-section-head h3 {
+  margin: 0 0 4px;
+  padding: 0;
+  border: 0;
+  font-family: var(--display, var(--ma-sans));
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--ma-text);
+  line-height: 1.35;
+}
+
+#music-appreciation-hub .ma-section-head p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ma-muted);
+  line-height: 1.65;
+}
+
+/* Featured No.01 Card */
+#music-appreciation-hub .ma-featured {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 26px 28px;
+  border: 1px solid var(--ma-accent);
+  border-radius: 16px;
+  background: var(--ma-surface);
+  box-shadow: var(--ma-shadow);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+#music-appreciation-hub .ma-featured:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px rgba(155, 79, 54, .14);
+}
+
+#music-appreciation-hub .ma-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#music-appreciation-hub .ma-no-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ma-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ma-accent);
+}
+
+#music-appreciation-hub .ma-live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--ma-teal-bg);
+  color: var(--ma-teal);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#music-appreciation-hub .ma-live-tag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ma-teal);
+}
+
+#music-appreciation-hub .ma-featured-title {
+  margin: 0;
+  font-family: var(--display, var(--ma-sans));
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.38;
+}
+
+#music-appreciation-hub .ma-featured-title a {
+  color: var(--ma-text);
+  text-decoration: none;
+}
+
+#music-appreciation-hub .ma-featured-title a:hover {
+  color: var(--ma-accent);
+}
+
+#music-appreciation-hub .ma-featured-desc {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.78;
+  color: var(--ma-muted);
+}
+
+#music-appreciation-hub .ma-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+#music-appreciation-hub .ma-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--ma-soft);
+  border: 1px solid var(--ma-border);
+  color: var(--ma-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+#music-appreciation-hub .ma-diagrams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--ma-soft);
+  border: 1px solid var(--ma-border);
+}
+
+#music-appreciation-hub .ma-diagram-item {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ma-muted);
+}
+
+#music-appreciation-hub .ma-diagram-item strong {
+  color: var(--ma-text);
+}
+
+#music-appreciation-hub .ma-featured-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+#music-appreciation-hub .ma-meta-text {
+  font-size: 13px;
+  color: var(--ma-muted);
+}
+
+#music-appreciation-hub .ma-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: var(--ma-accent);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity .16s ease, transform .16s ease;
+}
+
+:root[data-theme="dark"] #music-appreciation-hub .ma-cta {
+  color: #191b1f;
+}
+
+#music-appreciation-hub .ma-cta:hover {
+  opacity: .9;
+  transform: translateX(2px);
+}
+
+/* More Music Essays Grid */
+#music-appreciation-hub .ma-essay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+#music-appreciation-hub .ma-essay-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 20px 22px;
+  border: 1px solid var(--ma-border);
+  border-radius: 14px;
+  background: var(--ma-surface);
+  color: var(--ma-text);
+  text-decoration: none;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+#music-appreciation-hub a.ma-essay-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ma-accent);
+  box-shadow: var(--ma-shadow);
+}
+
+#music-appreciation-hub .ma-essay-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--ma-mono);
+  font-size: 12px;
+  color: var(--ma-muted);
+}
+
+#music-appreciation-hub .ma-essay-card h4 {
+  margin: 0;
+  font-family: var(--display, var(--ma-sans));
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ma-text);
+}
+
+#music-appreciation-hub .ma-essay-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ma-muted);
+}
+
+#music-appreciation-hub .ma-essay-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ma-accent);
+}
+
+#music-appreciation-hub .ma-note {
+  margin: 36px 0 8px;
+  padding: 16px 20px;
+  border: 1px solid var(--ma-border);
+  border-left: 3px solid var(--ma-accent);
+  border-radius: 0 12px 12px 0;
+  background: var(--ma-surface);
+  font-size: 14px;
+  line-height: 1.78;
+  color: var(--ma-muted);
+}
+
+@media (max-width: 720px) {
+  #music-appreciation-hub .ma-hero {
+    padding: 24px 20px;
+  }
+  #music-appreciation-hub .ma-hero h2 {
+    font-size: 22px;
+  }
+  #music-appreciation-hub .ma-stats,
+  #music-appreciation-hub .ma-diagrams,
+  #music-appreciation-hub .ma-essay-grid {
+    grid-template-columns: 1fr;
+  }
+  #music-appreciation-hub .ma-featured {
+    padding: 20px 18px;
+  }
+  #music-appreciation-hub .ma-featured-title {
+    font-size: 20px;
+  }
+}
+</style>
+
+<div id="music-appreciation-hub">
+  <section class="ma-hero">
+    <span class="ma-hero-badge">古典乐深度赏析专题 · 零乐理友好 · 持续更新</span>
+    <h2>听懂古典乐，不需要先背完一本乐理书</h2>
+    <p>本专题专为对乐理和器乐技法不熟悉、却想真正走进古典音乐世界的听众而建。每一首作品都尝试把<strong>联觉感受与情绪张力</strong>、<strong>曲式结构与时间轴地标</strong>，以及<strong>旋律动机与声部对位拆解</strong>做成直观的图文地图——戴上耳机，跟着线索就能听出层层起鸡皮疙瘩的瞬间。</p>
+    <div class="ma-pillars">
+      <span class="ma-pillar">① 联觉与情绪起伏</span>
+      <span class="ma-pillar">② 结构地图与时间轴地标</span>
+      <span class="ma-pillar">③ 动机与对位图解拆解</span>
+    </div>
+  </section>
+
+  <div class="ma-stats">
+    <div class="ma-stat"><strong>No.01</strong><span>专题精讲已发布</span></div>
+    <div class="ma-stat"><strong>4 张图解</strong><span>首篇内联结构示意图</span></div>
+    <div class="ma-stat"><strong>0 乐理门槛</strong><span>配时间轴即点即听</span></div>
+  </div>
+
+  <!-- Featured No.01 -->
+  <section class="ma-section">
+    <div class="ma-section-head">
+      <span class="ma-section-no">01</span>
+      <div>
+        <h3>专题精讲曲目</h3>
+        <p>按作品逐首拆解：每篇都配齐结构路线图、核心听点与时间轴速查，把复杂的乐谱秩序翻译成耳朵抓得住的画面。</p>
+      </div>
+    </div>
+
+    <article class="ma-featured">
+      <div class="ma-card-top">
+        <span class="ma-no-badge">No.01 · 专题第 1 首精讲 · 巴洛克 / 对位巅峰</span>
+        <span class="ma-live-tag">已发布 · 图文精讲</span>
+      </div>
+
+      <h4 class="ma-featured-title">
+        <a href="{{ '/music/bach-art-of-fugue/' | relative_url }}">巴赫真的是外星人？《赋格的艺术》究竟有多伟大？</a>
+      </h4>
+
+      <p class="ma-featured-desc">
+        连最权威的巴赫大师席夫都等到 70 岁才敢攀登的“音乐圣母峰”。结合「音樂家的無聊人生 Musecow」36 分钟深度讲解，从一球没加配料的“香草冰淇淋”出发，层层揭开巴赫临终遗嘱中的六大外星级对位花样、AI 无法替代的人性情怀，以及第 239 小节戛然而止的 B-A-C-H 悬空留白。
+      </p>
+
+      <div class="ma-tags">
+        <span class="ma-tag">巴赫 BWV 1080</span>
+        <span class="ma-tag">六大对位花样</span>
+        <span class="ma-tag">镜像赋格 &amp; 反向增值卡农</span>
+        <span class="ma-tag">第 8 &amp; 11 首三重赋格</span>
+        <span class="ma-tag">B-A-C-H 签名</span>
+        <span class="ma-tag">36 分钟时间轴速查</span>
+      </div>
+
+      <div class="ma-diagrams">
+        <div class="ma-diagram-item"><strong>图 1 · 全套 20 首通关升级路线图</strong>：从单纯赋格一路升级到未完成四重赋格。</div>
+        <div class="ma-diagram-item"><strong>图 2 · 镜像赋格 &amp; 反向增值卡农</strong>：整谱上下翻转、屋顶当成地基依然稳固。</div>
+        <div class="ma-diagram-item"><strong>图 3 · 双生三重赋格结构对照</strong>：第 8 首与第 11 首的“三主题集结式”高潮。</div>
+        <div class="ma-diagram-item"><strong>图 4 · B-A-C-H 签名与第 239 小节留白</strong>：未拼上的第 4 块拼图与历史遗憾。</div>
+      </div>
+
+      <div class="ma-featured-foot">
+        <span class="ma-meta-text">作者：思成言 · 发布于 2026-12-26 · 含 4 张定制 SVG 图解与聆听清单</span>
+        <a class="ma-cta" href="{{ '/music/bach-art-of-fugue/' | relative_url }}">阅读 No.01 精讲 →</a>
+      </div>
+    </article>
+  </section>
+
+  <!-- More Music Essays -->
+  {% assign other_music_posts = site.posts | where_exp: "p", "p.path contains '_posts/music/' and p.url != '/music/bach-art-of-fugue/'" %}
+  {% if other_music_posts.size > 0 %}
+  <section class="ma-section">
+    <div class="ma-section-head">
+      <span class="ma-section-no is-essays">♪</span>
+      <div>
+        <h3>更多音乐随笔</h3>
+        <p>上方《赋格的艺术》为本「音乐鉴赏」专题第 1 首系统精讲；这里同时收录本站此前写下的音乐聆听随笔。</p>
+      </div>
+    </div>
+
+    <div class="ma-essay-grid">
+      {% for post in other_music_posts %}
+      <a class="ma-essay-card" href="{{ post.url | relative_url }}">
+        <div>
+          <div class="ma-essay-meta">
+            <span>音乐随笔</span>
+            <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%Y-%m-%d" }}</time>
+          </div>
+          <h4>{{ post.title }}</h4>
+          {% if post.subtitle %}<p>{{ post.subtitle }}</p>{% endif %}
+        </div>
+        <span class="ma-essay-link">阅读随笔 →</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <p class="ma-note">
+    <strong>阅读建议：</strong> 建议打开音乐播放器或原讲解视频，对照文章里的结构图与时间轴逐段跟听。本专题将围绕巴洛克、古典、浪漫与印象派经典曲目持续扩充。
+  </p>
+</div>
